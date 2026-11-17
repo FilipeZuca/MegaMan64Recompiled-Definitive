@@ -66,7 +66,7 @@ class Ring:
     def __init__(self):
         self.proc, self.rect, self.run = None, None, 0
         shutil.rmtree(RING, ignore_errors=True)
-        os.makedirs(RING)
+        os.makedirs(RING, exist_ok=True)  # an orphan ffmpeg can keep files there; segments are overwritten anyway
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
@@ -170,6 +170,18 @@ def mark(last_row):
     threading.Thread(target=finalize, args=(n, t0, last_row), daemon=True).start()
 
 
+def game_alive():
+    """True while the game process this script attached to still runs (exit code STILL_ACTIVE)."""
+    k32 = ctypes.windll.kernel32
+    h = k32.OpenProcess(0x1000, False, peek.pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return False
+    code = w.DWORD()
+    k32.GetExitCodeProcess(h, ctypes.byref(code))
+    k32.CloseHandle(h)
+    return code.value == 259
+
+
 def ask_notes():
     # The game closed: if a mark still has no description, bring this window up and ask for them (mark.py notes).
     import re as regex
@@ -204,10 +216,14 @@ def main():
                 last_row = row
             except Exception:
                 fails += 1
-                if fails > 150:  # game closed or restarted: ask for notes, then reattach by restarting this script
+                # Reads also fail for a few seconds while the game boots: only a game process that is gone ends this.
+                if fails > 150 and not game_alive():
                     ring.stop()
                     ask_notes()
-                    os.execv(sys.executable, [sys.executable] + sys.argv)
+                    print('Game closed: recorder stopped.')
+                    return
+                if fails > 150:
+                    fails = 0
             down = bool(user32.GetAsyncKeyState(VK_F9) & 0x8000)
             if down and not was and last_row:
                 mark(last_row)

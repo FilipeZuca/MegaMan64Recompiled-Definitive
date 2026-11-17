@@ -47,6 +47,7 @@ and controls come back, while the graphics fixes and mod support stay.
 | Camera distance · Map · Pause | Create · △ · Options | V · M / Tab · Enter |
 | Menus: confirm · back · page · reset | ○ · ✕ · L1/R1 · △ | Space/E · Backspace · Q/R · Tab |
 | Dialogue: advance · skip ahead | ○ · □ (hold to keep skipping) | Space/E · Backspace |
+| HD texture pack on/off (compare) | — | F8 |
 
 Shops and the dungeon map use the menu buttons too; on the dungeon map the stick moves the view like a camera.
 Xbox uses the same positions (A, B, X, Y, LB/RB, LT/RT). Everything can be rebound in the controls menu. New menu
@@ -58,8 +59,7 @@ options: **Definitive Features** (on / off), **Modern Camera** (off / third / fi
 Not yet played from a new save to the end, so expect more. Press F9 with `tools/re/rec.py` running to save a clip.
 
 Controls and menus
-- Dodge: Mega Man turns slightly to the side before the hop goes where the stick points; the animation is always the
-  side hop.
+- Dodge: there is a short hitch before the hop (the game crouches first); the animation is always the side hop.
 - Some enemies can't be locked on.
 - Options menu with the modern camera on: the first Esc frees the mouse and the second opens the menu; the first click
   after opening it is sometimes ignored.

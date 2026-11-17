@@ -7,6 +7,7 @@
 #include "recomp_input.h"
 #include "zelda_config.h"
 #include "recomp_ui.h"
+#include "librecomp/mods.hpp"
 #include "SDL.h"
 #include "promptfont.h"
 #include "GamepadMotion.hpp"
@@ -215,8 +216,24 @@ recomp::PromptStyle recomp::get_prompt_style() {
     return (PromptStyle)style;
 }
 
+// The game's own text draws N64 button icons (font textures). One small texture pack per device redraws them with
+// that device's buttons (texturas/prompt_glyphs.py); keep the one for the device in use on, the others off.
+static void sync_prompt_pack() {
+    static int applied = -1;
+    static const char* const packs[] = { "mm64_prompts_ps", "mm64_prompts_xbox", "mm64_prompts_kb" };
+    int style = (int)recomp::get_prompt_style();
+    if (style == applied || style < 0 || style > 2) {
+        return;
+    }
+    applied = style;
+    for (int i = 0; i < 3; i++) {
+        recomp::mods::enable_mod(packs[i], i == style); // no-op when the pack is not installed
+    }
+}
+
 bool sdl_event_filter(void* userdata, SDL_Event* event) {
     track_prompt_style(event);
+    sync_prompt_pack();
     switch (event->type) {
     case SDL_EventType::SDL_KEYDOWN:
         {
@@ -244,6 +261,13 @@ bool sdl_event_filter(void* userdata, SDL_Event* event) {
                 if (keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_C && mouse_camera_cursor_locked &&
                     !recompui::is_context_capturing_input()) {
                     zelda64::toggle_mouse_camera_perspective();
+                }
+                // F8 turns the HD texture pack on/off live, to compare (same as the switch in the mods menu).
+                if (keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_F8) {
+                    const std::string pack = "mm64_hd_textures";
+                    bool on = !recomp::mods::is_mod_enabled(pack);
+                    recomp::mods::enable_mod(pack, on);
+                    printf("[F8] HD textures %s\n", on ? "on" : "off");
                 }
                 // F locks on to an enemy, like R3 (fixed key).
                 if (keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_F && !recompui::is_context_capturing_input()) {

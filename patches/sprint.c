@@ -11,6 +11,7 @@ extern s32 gDefinitive; // mouse_camera.c: 0 = base port controls (no sprint or 
 // the forward/back part is then added to the side step's movement here.
 s32 gAimDiagonal = 0;
 s32 gAimSteer = 0, gAimSteerYaw = 0; // set by mouse_camera_player_input: strafe along this yaw instead
+s32 gDodgeSteerYaw = -1; // set by dodge_steer (mouse_camera.c): the hop moves along this yaw (-1 = no dodge)
 float gAimDiagLateral = 0.7071f, gAimDiagForward = 0.7071f; // The side step and forward/back share of the stick (unit vector).
 
 // How strongly the sprint effects (camera pull back, wider FOV, vignette) apply, 0..1, eased each frame.
@@ -85,6 +86,17 @@ void sprint_frame_update(void) {
 #define SPRINT_NUM 3
 #define SPRINT_DEN 2
 
+// Dodge (mouse_camera.c dodge_steer): moves Mega Man along a yaw, with collision, while the game holds him still
+// before the hop; the walking glide is dropped so it does not push the old way.
+void dodge_carry(s32 yaw, s32 speed) {
+    u8* player = D_802049B0_1DFDB0;
+    u16 facing = *(u16*)(player + 0x56);
+    *(u16*)(player + 0x56) = (u16)yaw;
+    func_8004DA90_28E90(player, speed, 0, 0);
+    *(u16*)(player + 0x56) = facing;
+    sGlideForward = sGlideSide = 0;
+}
+
 // move_actor_local
 RECOMP_PATCH void func_8006FC34_4B034(u8* actor, s16 forward, s16 vertical, s16 side) {
     s32 diagonalForward = 0;
@@ -98,6 +110,20 @@ RECOMP_PATCH void func_8006FC34_4B034(u8* actor, s16 forward, s16 vertical, s16 
         sGlideForward = forward;
         sGlideSide = side;
         sMovedThisFrame = TRUE;
+    }
+
+    // Dodge hop (substate 9): the game's first moving frames go to the natural side before it applies the strafe offset
+    // (dodgeframes.py), so every hop move goes straight along the wanted heading at the game's speed.
+    if (actor == D_802049B0_1DFDB0 && gDodgeSteerYaw >= 0 && actor[0x8] == 1 && actor[0x9] == 9) {
+        u16 yaw = *(u16*)(actor + 0x56);
+        s32 speed = (s32)__builtin_sqrtf((float)forward * forward + (float)side * side);
+        *(u16*)(actor + 0x56) = (u16)gDodgeSteerYaw;
+        func_8004DA90_28E90(actor, speed, vertical, 0);
+        *(u16*)(actor + 0x56) = yaw;
+        // The game rewrites the strafe offset to a quarter turn on the 3rd moving frame; keep the steered one so the
+        // model is not drawn turned for that frame (dodge_steer only fixes it on the next frame).
+        *(s16*)(actor + 0x116) = (s16)((((s32)yaw - gDodgeSteerYaw + 0x800) & 0xFFF) - 0x800);
+        return;
     }
 
     if (actor == D_802049B0_1DFDB0 && gAimSteer != 0) {

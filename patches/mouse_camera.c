@@ -7,6 +7,8 @@
 extern float gSprintAmount;
 extern s32 gAimDiagonal;
 extern s32 gAimSteer, gAimSteerYaw; // sprint.c: move along this yaw instead of the strafe heading
+extern void dodge_carry(s32 yaw, s32 speed); // sprint.c
+extern s32 gDodgeSteerYaw;          // sprint.c: the dodge hop moves along this yaw (-1 = off)
 extern float gAimDiagLateral, gAimDiagForward;
 void sprint_frame_update(void);
 // Sprint camera, in the style of modern third person games: the field of view widens, the camera tucks in a little
@@ -1686,6 +1688,8 @@ s32 gDefinitive = 1;
 
 static u16 sPadLatch;    // buttons held when the context changed: ignored until released
 static s32 sPadWasMenu;
+s32 gDodgeCarry = 20; // live (poke.py): speed kept while waiting for the hop (0 = off; the hop itself is ~32)
+static s16 sDodgeLastX, sDodgeLastZ;
 static s32 sDodgeWait = -1; // frames left waiting for Mega Man to stand still before the hop (-1 = no hop pending)
 static u16 sPadPrevRaw;
 static s8 sDodgeDir;
@@ -1696,9 +1700,20 @@ static s32 sDodgePhase;  // 0 none, 1 waiting for the hop (substate 9), 2 hoppin
 static s32 sDodgeTimer;
 
 static void dodge_steer(u8* player) {
+    s32 heading = (sDodgeAngle - 0x800) & 0xFFF;
+    gDodgeSteerYaw = sDodgePhase == 2 ? heading : -1;
     if (sDodgePhase == 0) {
         return;
     }
+    // No standstill before the hop: while Mega Man stops for it (sDodgeWait) and while the game crouches without
+    // moving (substate 9 with the position unchanged), keep him going the dodge's way (dodgeframes.py).
+    if (gDodgeCarry > 0 && ((sDodgePhase == 1 && sDodgeWait >= 0) ||
+                            (sDodgePhase == 2 && player[0x8] == 1 && player[0x9] == 9 &&
+                             PLAYER_POS_X(player) == sDodgeLastX && PLAYER_POS_Z(player) == sDodgeLastZ))) {
+        dodge_carry(heading, gDodgeCarry);
+    }
+    sDodgeLastX = PLAYER_POS_X(player);
+    sDodgeLastZ = PLAYER_POS_Z(player);
     if (--sDodgeTimer < 0) {
         sDodgePhase = 0;
         return;
@@ -1756,7 +1771,11 @@ static void modern_pad(u8* pad, u16 prevRaw) {
         } else {
             if (held & PAD_A) out |= PAD_B;
             // Dialogue: Square is the game's B again (cuts the line short, held it skips ahead), as before the layout.
-            if ((held & PAD_Z) && player[0x9] == 0x10) out |= PAD_B;
+            // Also text boxes outside a conversation (signs, scenes): 0x801ADC8F is 180 typing / 160 waiting.
+            if ((held & PAD_Z) && MENU_CALLBACKS == 0 &&
+                (player[0x9] == 0x10 || *(volatile u8*)0x801ADC8F == 180 || *(volatile u8*)0x801ADC8F == 160)) {
+                out |= PAD_B;
+            }
         }
         if (held & PAD_C_LEFT) out |= PAD_R;
         if (held & PAD_L) out |= PAD_L;
@@ -2082,6 +2101,7 @@ void mouse_camera_player_input(void) {
         // Base port controls: no sprint, aim steering, pose or prompts (sprint.c reads these too).
         gAimDiagonal = 0;
         gAimSteer = 0;
+        gDodgeSteerYaw = -1;
         return;
     }
     if (!gDbgSkipPrompt) {
@@ -2225,7 +2245,10 @@ void mouse_camera_player_input(void) {
         }
         diff = clamp_s32(step, -FREE_CAMERA_TURN_RATE, FREE_CAMERA_TURN_RATE);
     }
-    PLAYER_YAW(player) = (PLAYER_YAW(player) + diff) & 0xFFF;
+    // Not while dodging: the side push modern_pad gives the hop turned Mega Man for its first frames (dodgeframes.py).
+    if (sDodgePhase == 0 && sDodgeWait < 0) {
+        PLAYER_YAW(player) = (PLAYER_YAW(player) + diff) & 0xFFF;
+    }
 
     *held = (*held & ~0xF0) | 0x10;
     if (*pressed & 0xF0) {
