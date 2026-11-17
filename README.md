@@ -46,7 +46,9 @@ and controls come back, while the graphics fixes and mod support stay.
 | First / third person | L3 + R3 | C |
 | Camera distance · Map · Pause | Create · △ · Options | V · M / Tab · Enter |
 | Menus: confirm · back · page · reset | ○ · ✕ · L1/R1 · △ | Space/E · Backspace · Q/R · Tab |
+| Dialogue: advance · skip ahead | ○ · □ (hold to keep skipping) | Space/E · Backspace |
 
+Shops and the dungeon map use the menu buttons too; on the dungeon map the stick moves the view like a camera.
 Xbox uses the same positions (A, B, X, Y, LB/RB, LT/RT). Everything can be rebound in the controls menu. New menu
 options: **Definitive Features** (on / off), **Modern Camera** (off / third / first person), field of view,
 **First Person Strafe**, **Fog** (off / subtle) and **Texture Filter** (three-point / bilinear / sharp ground).
@@ -56,9 +58,6 @@ options: **Definitive Features** (on / off), **Modern Camera** (off / third / fi
 Not yet played from a new save to the end, so expect more. Press F9 with `tools/re/rec.py` running to save a clip.
 
 Controls and menus
-- Shops and some other screens still use the gameplay layout: Cross confirms there and R2 goes back.
-- Dialogue: holding a button to fast-forward text (the old Square behavior) is not mapped to Circle yet.
-- The minimap's controls are inverted.
 - Dodge: Mega Man turns slightly to the side before the hop goes where the stick points; the animation is always the
   side hop.
 - Some enemies can't be locked on.

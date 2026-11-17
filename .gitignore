@@ -83,4 +83,5 @@ tools/re/glitches.txt
 tools/re/*.png
 tools/re/*.txt
 tools/re/*.csv
+tools/re/*.log
 !tools/build-windows.ps1

@@ -191,6 +191,7 @@ def main():
     print('recording. F9 = mark a problem (video), Ctrl+C = quit.')
     try:
         while True:
+          try:  # any error in a mark or in ffmpeg used to kill this script silently (marks lost): log it and go on
             if time.time() >= next_ring:  # once a second: (re)start ffmpeg if the window moved or ffmpeg died
                 ring.update()
                 next_ring = time.time() + 1
@@ -212,6 +213,15 @@ def main():
                 mark(last_row)
             was = down
             time.sleep(1 / 60)
+          except KeyboardInterrupt:
+            raise
+          except Exception:
+            import traceback
+            with open(os.path.join(HERE, 'rec_errors.log'), 'a') as f:
+                f.write(time.strftime('%Y-%m-%d %H:%M:%S ') + traceback.format_exc() + chr(10))
+            print('error logged to rec_errors.log, still recording')
+            winsound.Beep(220, 300)
+            time.sleep(1)
     except KeyboardInterrupt:
         pass
     finally:

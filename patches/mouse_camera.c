@@ -1676,9 +1676,11 @@ void func_80094154_6F554(void);
 #define PAD_START 0x1000
 static bool sMenuIsMap;
 #define MENU_CALLBACKS (*(volatile u32*)0x801D90C0) // non-zero while the pause menu or the map is open (pausefind.py)
+#define DUNGEON_MAP_OPEN (*(volatile u32*)0x8016271C == 2) // dungeon map screen (MENU_CALLBACKS stays 0 there; ramdiff)
 #define PAD_STRAFE_THRESHOLD 40
 #define DODGE_WAIT_FRAMES 6
 s32 gModernPad = 1; // live switch (poke.py): 0 = buttons reach the game as bound
+s32 gMapStickInvert = 3; // live (poke.py): bit 0 flips the stick's x on the map screen, bit 1 its y
 // Definitive Features (General menu): 0 plays like the base port. Read from the runtime once per pad read.
 s32 gDefinitive = 1;
 
@@ -1717,7 +1719,11 @@ static void dodge_steer(u8* player) {
 
 static s32 pad_menu_context(void) {
     u8* player = D_802049B0_1DFDB0;
-    if (MENU_CALLBACKS != 0 || *(u16*)&D_801BC380_197780[0xD0] == 1) {
+    if (MENU_CALLBACKS != 0 || DUNGEON_MAP_OPEN || *(u16*)&D_801BC380_197780[0xD0] == 1) {
+        return TRUE;
+    }
+    // Shops put Mega Man in state 3 with his input cleared (0x40); other game screens clear it too (dungeon map).
+    if (player[0x8] == 3 || (PLAYER_INPUT_FLAGS(player) & 0x40)) {
         return TRUE;
     }
     return player[0x8] == 1 && player[0x9] == 0x10;
@@ -1747,11 +1753,18 @@ static void modern_pad(u8* pad, u16 prevRaw) {
         if (recomp_get_prompt_style() == 2) {
             out |= held & (PAD_A | PAD_B);
             if (held & PAD_Z) out |= PAD_L;
-        } else if (held & PAD_A) {
-            out |= PAD_B;
+        } else {
+            if (held & PAD_A) out |= PAD_B;
+            // Dialogue: Square is the game's B again (cuts the line short, held it skips ahead), as before the layout.
+            if ((held & PAD_Z) && player[0x9] == 0x10) out |= PAD_B;
         }
         if (held & PAD_C_LEFT) out |= PAD_R;
         if (held & PAD_L) out |= PAD_L;
+        // Dungeon map: the game drags the map along with the stick; players expect it to move like a camera.
+        if (DUNGEON_MAP_OPEN) {
+            if (gMapStickInvert & 1) pad[2] = (u8)(s8)(x == -128 ? 127 : -x);
+            if (gMapStickInvert & 2) pad[3] = (u8)(s8)((s8)pad[3] == -128 ? 127 : -(s8)pad[3]);
+        }
         *(u16*)pad = out;
         return;
     }
