@@ -103,15 +103,20 @@ int recomp::consume_focus_presses() {
 // Whether a PlayStation pad is connected, so prompts use Sony glyphs. Updated on connect/disconnect because the per-frame
 // controller list is only refreshed once the game is running, which left the launcher and menus on Xbox glyphs.
 static std::atomic_bool sony_controller_connected = false;
+static std::atomic_bool sony_dualsense_connected = true;
 
 static void update_sony_controller_connected() {
     bool found = false;
+    bool dualsense = false;
     for (const auto& [id, state] : InputState.controller_states) {
         (void)id;
         switch (state.controller ? SDL_GameControllerGetType(state.controller) : SDL_CONTROLLER_TYPE_UNKNOWN) {
+        case SDL_CONTROLLER_TYPE_PS5:
+            found = true;
+            dualsense = true;
+            break;
         case SDL_CONTROLLER_TYPE_PS3:
         case SDL_CONTROLLER_TYPE_PS4:
-        case SDL_CONTROLLER_TYPE_PS5:
             found = true;
             break;
         default:
@@ -119,6 +124,9 @@ static void update_sony_controller_connected() {
         }
     }
     sony_controller_connected = found;
+    if (found) {
+        sony_dualsense_connected = dualsense;
+    }
 }
 
 // True while the cursor is captured for the mouse camera, which is the only time mouse buttons reach the game.
@@ -151,6 +159,7 @@ bool should_override_keystate(SDL_Scancode key, SDL_Keymod mod) {
 
 // Button prompts follow the device used last: keyboard/mouse, or a PlayStation or other (Xbox style) pad.
 static std::atomic_int last_prompt_style = -1; // recomp::PromptStyle, -1 until something is used.
+static std::atomic_int last_sony_dualsense = -1; // 1 = PS5 DualSense (monochrome), 0 = PS3/PS4 DualShock (colored), -1 = default
 
 static void track_prompt_style(SDL_Event* event) {
     SDL_JoystickID which = -1;
@@ -173,10 +182,14 @@ static void track_prompt_style(SDL_Event* event) {
     if (which >= 0) {
         SDL_GameController* pad = SDL_GameControllerFromInstanceID(which);
         switch (pad ? SDL_GameControllerGetType(pad) : SDL_CONTROLLER_TYPE_UNKNOWN) {
-        case SDL_CONTROLLER_TYPE_PS3:
-        case SDL_CONTROLLER_TYPE_PS4:
         case SDL_CONTROLLER_TYPE_PS5:
             last_prompt_style = (int)recomp::PromptStyle::PlayStation;
+            last_sony_dualsense = 1;
+            break;
+        case SDL_CONTROLLER_TYPE_PS3:
+        case SDL_CONTROLLER_TYPE_PS4:
+            last_prompt_style = (int)recomp::PromptStyle::PlayStation;
+            last_sony_dualsense = 0;
             break;
         default:
             last_prompt_style = (int)recomp::PromptStyle::Xbox;
@@ -216,18 +229,35 @@ recomp::PromptStyle recomp::get_prompt_style() {
     return (PromptStyle)style;
 }
 
+bool recomp::is_dualsense_controller() {
+    int ds = last_sony_dualsense.load();
+    if (ds >= 0) {
+        return ds != 0;
+    }
+    return sony_dualsense_connected.load();
+}
+
 // The game's own text draws N64 button icons (font textures). One small texture pack per device redraws them with
 // that device's buttons (texturas/prompt_glyphs.py); keep the one for the device in use on, the others off.
+// When Definitive Features is Off, disable all prompt packs so the original N64 button icons show.
 static void sync_prompt_pack() {
-    static int applied = -1;
-    static const char* const packs[] = { "mm64_prompts_ps", "mm64_prompts_xbox", "mm64_prompts_kb" };
-    int style = (int)recomp::get_prompt_style();
-    if (style == applied || style < 0 || style > 2) {
+    static int applied = -2;
+    static const char* const packs[] = { "mm64_prompts_ps", "mm64_prompts_xbox", "mm64_prompts_kb", "mm64_prompts_ps4" };
+    int target = -1;
+    if (zelda64::get_definitive_mode() == zelda64::DefinitiveMode::On) {
+        int style = (int)recomp::get_prompt_style();
+        if (style == 0) {
+            target = recomp::is_dualsense_controller() ? 0 : 3;
+        } else if (style >= 1 && style <= 2) {
+            target = style;
+        }
+    }
+    if (target == applied) {
         return;
     }
-    applied = style;
-    for (int i = 0; i < 3; i++) {
-        recomp::mods::enable_mod(packs[i], i == style); // no-op when the pack is not installed
+    applied = target;
+    for (int i = 0; i < 4; i++) {
+        recomp::mods::enable_mod(packs[i], i == target); // no-op when the pack is not installed
     }
 }
 
@@ -258,7 +288,8 @@ bool sdl_event_filter(void* userdata, SDL_Event* event) {
                 }
             } else {
                 // C swaps first/third person (fixed key; controllers use L3+R3).
-                if (keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_C && mouse_camera_cursor_locked &&
+                if (zelda64::get_definitive_mode() == zelda64::DefinitiveMode::On &&
+                    keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_C && mouse_camera_cursor_locked &&
                     !recompui::is_context_capturing_input()) {
                     zelda64::toggle_mouse_camera_perspective();
                 }
@@ -270,7 +301,8 @@ bool sdl_event_filter(void* userdata, SDL_Event* event) {
                     printf("[F8] HD textures %s\n", on ? "on" : "off");
                 }
                 // F locks on to an enemy, like R3 (fixed key).
-                if (keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_F && !recompui::is_context_capturing_input()) {
+                if (zelda64::get_definitive_mode() == zelda64::DefinitiveMode::On &&
+                    keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_F && !recompui::is_context_capturing_input()) {
                     focus_presses++;
                 }
                 if (!should_override_keystate(keyevent->keysym.scancode, static_cast<SDL_Keymod>(keyevent->keysym.mod))) {
@@ -375,7 +407,8 @@ bool sdl_event_filter(void* userdata, SDL_Event* event) {
         } else {
             // L3+R3 swaps first and third person, like the mouse camera's middle click. R3 alone is lock-on (C-Right).
             SDL_GameControllerButton pressed = (SDL_GameControllerButton)event->cbutton.button;
-            if ((pressed == SDL_CONTROLLER_BUTTON_RIGHTSTICK || pressed == SDL_CONTROLLER_BUTTON_LEFTSTICK) &&
+            if (zelda64::get_definitive_mode() == zelda64::DefinitiveMode::On &&
+                (pressed == SDL_CONTROLLER_BUTTON_RIGHTSTICK || pressed == SDL_CONTROLLER_BUTTON_LEFTSTICK) &&
                 !recomp::game_input_disabled() && ultramodern::is_game_started()) {
                 SDL_GameController* pad = SDL_GameControllerFromInstanceID(event->cbutton.which);
                 SDL_GameControllerButton other = pressed == SDL_CONTROLLER_BUTTON_RIGHTSTICK ? SDL_CONTROLLER_BUTTON_LEFTSTICK : SDL_CONTROLLER_BUTTON_RIGHTSTICK;
@@ -721,6 +754,7 @@ void recomp::poll_inputs() {
 
     update_sprint_idle();
     update_camera_distance_input();
+    sync_prompt_pack();
 
     // Read the deltas while resetting them to zero.
     {

@@ -91,6 +91,8 @@ namespace recomp {
     // Which button glyphs to show: follows the last device used.
     enum class PromptStyle { PlayStation = 0, Xbox = 1, Keyboard = 2 };
     PromptStyle get_prompt_style();
+    // True when the active PlayStation controller is a PS5 DualSense (monochrome glyphs) rather than PS3/PS4 DualShock (colored glyphs).
+    bool is_dualsense_controller();
     // First character of the keyboard key bound to an input (0 if none), for keyboard prompts.
     char get_keyboard_binding_char(GameInput input);
     // SDL controller button bound to an input (first digital binding), or -1.

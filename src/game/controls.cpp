@@ -95,10 +95,62 @@ bool recomp::get_n64_input(int controller_num, uint16_t* buttons_out, float* x_o
     }
 
     if (!recomp::game_input_disabled()) {
-        for (size_t i = 0; i < n64_button_values.size(); i++) {
-            size_t input_index = (size_t)GameInput::N64_BUTTON_START + i;
-            cur_buttons |= recomp::get_input_digital(keyboard_input_mappings[input_index]) ? n64_button_values[i] : 0;
-            cur_buttons |= recomp::get_input_digital(controller_input_mappings[input_index]) ? n64_button_values[i] : 0;
+        const bool definitive = (zelda64::get_definitive_mode() == zelda64::DefinitiveMode::On);
+
+        if (definitive) {
+            for (size_t i = 0; i < n64_button_values.size(); i++) {
+                size_t input_index = (size_t)GameInput::N64_BUTTON_START + i;
+                cur_buttons |= recomp::get_input_digital(keyboard_input_mappings[input_index]) ? n64_button_values[i] : 0;
+                cur_buttons |= recomp::get_input_digital(controller_input_mappings[input_index]) ? n64_button_values[i] : 0;
+            }
+        } else {
+            // Classic mode (Definitive Features Off): map controller and keyboard directly to the original Mega Man 64 / Legends
+            // button layout without overwriting the user's saved modern bindings in controls.json.
+            auto kb_key = [](SDL_Scancode sc) {
+                return recomp::get_input_digital(recomp::InputField{ 1u, (int32_t)sc });
+            };
+            auto pad_btn = [](SDL_GameControllerButton b) {
+                return recomp::get_input_digital(recomp::InputField{ 3u, (int32_t)b });
+            };
+            auto pad_axis = [](int32_t ax) {
+                return recomp::get_input_digital(recomp::InputField{ 4u, ax });
+            };
+
+            const uint16_t bit_a      = n64_button_values[(size_t)GameInput::A - (size_t)GameInput::N64_BUTTON_START];
+            const uint16_t bit_b      = n64_button_values[(size_t)GameInput::B - (size_t)GameInput::N64_BUTTON_START];
+            const uint16_t bit_z      = n64_button_values[(size_t)GameInput::Z - (size_t)GameInput::N64_BUTTON_START];
+            const uint16_t bit_l      = n64_button_values[(size_t)GameInput::L - (size_t)GameInput::N64_BUTTON_START];
+            const uint16_t bit_r      = n64_button_values[(size_t)GameInput::R - (size_t)GameInput::N64_BUTTON_START];
+            const uint16_t bit_start  = n64_button_values[(size_t)GameInput::START - (size_t)GameInput::N64_BUTTON_START];
+            const uint16_t bit_c_up   = n64_button_values[(size_t)GameInput::C_UP - (size_t)GameInput::N64_BUTTON_START];
+            const uint16_t bit_c_left = n64_button_values[(size_t)GameInput::C_LEFT - (size_t)GameInput::N64_BUTTON_START];
+            const uint16_t bit_c_down = n64_button_values[(size_t)GameInput::C_DOWN - (size_t)GameInput::N64_BUTTON_START];
+            const uint16_t bit_c_right= n64_button_values[(size_t)GameInput::C_RIGHT - (size_t)GameInput::N64_BUTTON_START];
+            const uint16_t bit_du     = n64_button_values[(size_t)GameInput::DPAD_UP - (size_t)GameInput::N64_BUTTON_START];
+            const uint16_t bit_dd     = n64_button_values[(size_t)GameInput::DPAD_DOWN - (size_t)GameInput::N64_BUTTON_START];
+            const uint16_t bit_dl     = n64_button_values[(size_t)GameInput::DPAD_LEFT - (size_t)GameInput::N64_BUTTON_START];
+            const uint16_t bit_dr     = n64_button_values[(size_t)GameInput::DPAD_RIGHT - (size_t)GameInput::N64_BUTTON_START];
+
+            // Controller classic bindings: Cross=A (Jump), Square/R2=B (Buster), Circle=C-Down (Interact), Triangle=C-Left (Special),
+            // L1=L (Turn/Strafe L), R1=R (Turn/Strafe R), L2/L3=Z (Lock-on modifier with R1), R3=C-Right (Look/Lock), Share=C-Up (Map).
+            if (pad_btn(SDL_CONTROLLER_BUTTON_A) || kb_key(SDL_SCANCODE_SPACE)) cur_buttons |= bit_a;
+            if (pad_btn(SDL_CONTROLLER_BUTTON_X) || pad_axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT + 1) ||
+                kb_key(SDL_SCANCODE_LSHIFT) || kb_key(SDL_SCANCODE_J)) cur_buttons |= bit_b;
+            if (pad_btn(SDL_CONTROLLER_BUTTON_B) || kb_key(SDL_SCANCODE_E) || kb_key(SDL_SCANCODE_K)) cur_buttons |= bit_c_down;
+            if (pad_btn(SDL_CONTROLLER_BUTTON_Y) || kb_key(SDL_SCANCODE_R) || kb_key(SDL_SCANCODE_U)) cur_buttons |= bit_c_left;
+            if (pad_btn(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) || kb_key(SDL_SCANCODE_Q)) cur_buttons |= bit_l;
+            if (pad_btn(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) || kb_key(SDL_SCANCODE_F)) cur_buttons |= bit_r;
+            if (pad_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT + 1) || pad_btn(SDL_CONTROLLER_BUTTON_LEFTSTICK) ||
+                kb_key(SDL_SCANCODE_LCTRL)) cur_buttons |= bit_z;
+            if (pad_btn(SDL_CONTROLLER_BUTTON_RIGHTSTICK) || pad_axis(SDL_CONTROLLER_AXIS_RIGHTX + 1) ||
+                kb_key(SDL_SCANCODE_L)) cur_buttons |= bit_c_right;
+            if (pad_btn(SDL_CONTROLLER_BUTTON_BACK) || pad_axis(-(SDL_CONTROLLER_AXIS_RIGHTY + 1)) ||
+                kb_key(SDL_SCANCODE_TAB) || kb_key(SDL_SCANCODE_M) || kb_key(SDL_SCANCODE_I)) cur_buttons |= bit_c_up;
+            if (pad_btn(SDL_CONTROLLER_BUTTON_START) || kb_key(SDL_SCANCODE_RETURN)) cur_buttons |= bit_start;
+            if (pad_btn(SDL_CONTROLLER_BUTTON_DPAD_UP) || kb_key(SDL_SCANCODE_UP)) cur_buttons |= bit_du;
+            if (pad_btn(SDL_CONTROLLER_BUTTON_DPAD_DOWN) || kb_key(SDL_SCANCODE_DOWN)) cur_buttons |= bit_dd;
+            if (pad_btn(SDL_CONTROLLER_BUTTON_DPAD_LEFT) || kb_key(SDL_SCANCODE_LEFT)) cur_buttons |= bit_dl;
+            if (pad_btn(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) || kb_key(SDL_SCANCODE_RIGHT)) cur_buttons |= bit_dr;
         }
 
         float joystick_deadzone = recomp::get_joystick_deadzone() / 100.0f;

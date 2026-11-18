@@ -1732,16 +1732,55 @@ static void dodge_steer(u8* player) {
     *(s16*)(player + 0x116) = (s16)wrap_angle(PLAYER_YAW(player) + 0x800 - sDodgeAngle);
 }
 
+#define MSG_WIN_BASE 0x801D8870u
+#define MSG_WIN_STRIDE 0xC4u
+#define MSG_WAIT_MASK (*(volatile u32*)0x802077F0)
+#define TITLE_SCREEN_ACTIVE (*(u16*)&D_801BC380_197780[0xD0] == 1)
+#define TITLE_SUBSTATE (*(volatile s8*)0x801A5448)
+
+static bool any_msg_window_open(void) {
+    s32 i;
+    for (i = 0; i < 4; i++) {
+        u32 flags = *(volatile u32*)(MSG_WIN_BASE + (u32)i * MSG_WIN_STRIDE);
+        if ((flags & 0x80000000u) != 0) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static bool any_msg_choice_open(void) {
+    s32 i;
+    for (i = 0; i < 4; i++) {
+        u32 flags = *(volatile u32*)(MSG_WIN_BASE + (u32)i * MSG_WIN_STRIDE);
+        if ((flags & 0x80002000u) == 0x80002000u) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static bool dialog_box_active(void) {
+    u8* player = D_802049B0_1DFDB0;
+    if (MENU_CALLBACKS != 0 || DUNGEON_MAP_OPEN || TITLE_SCREEN_ACTIVE || player[0x8] == 3) {
+        return FALSE;
+    }
+    if (player[0x8] == 1 && player[0x9] == 0x10) {
+        return TRUE;
+    }
+    return any_msg_window_open();
+}
+
 static s32 pad_menu_context(void) {
     u8* player = D_802049B0_1DFDB0;
-    if (MENU_CALLBACKS != 0 || DUNGEON_MAP_OPEN || *(u16*)&D_801BC380_197780[0xD0] == 1) {
+    if (MENU_CALLBACKS != 0 || DUNGEON_MAP_OPEN || TITLE_SCREEN_ACTIVE) {
         return TRUE;
     }
     // Shops put Mega Man in state 3 with his input cleared (0x40); other game screens clear it too (dungeon map).
     if (player[0x8] == 3 || (PLAYER_INPUT_FLAGS(player) & 0x40)) {
         return TRUE;
     }
-    return player[0x8] == 1 && player[0x9] == 0x10;
+    return dialog_box_active();
 }
 
 static void modern_pad(u8* pad, u16 prevRaw) {
@@ -1760,20 +1799,21 @@ static void modern_pad(u8* pad, u16 prevRaw) {
     out = held & ~(PAD_A | PAD_B | PAD_Z | PAD_L | PAD_C_DOWN | PAD_C_LEFT);
 
     if (menu) {
-        // Dialogue keeps C-Down too: the game advances text with it.
-        if (held & PAD_C_DOWN) out |= PAD_A | (player[0x9] == 0x10 ? PAD_C_DOWN : 0);
+        bool inDialog = dialog_box_active();
+        bool inChoice = inDialog && any_msg_choice_open();
+        // Dialogue keeps C-Down too: the game advances text with it (both NPC conversations and tutorial/sign boxes).
+        if (held & PAD_C_DOWN) out |= PAD_A | (inDialog ? PAD_C_DOWN : 0);
         // One job per button (menu_legend_draw shows them): Circle confirms, Cross goes back, L1/R1 change page,
-        // Triangle (C-Up, passed through) opens the game's Reset/Resume; Square, R2 and L2 do nothing.
-        // Keyboard keeps PC habits: Space/E confirm, Backspace (B) goes back, Q (Z) / R change page.
-        if (recomp_get_prompt_style() == 2) {
+        // Triangle (C-Up, passed through) opens the game's Reset/Resume; in dialogue Circle advances and Square skips.
+        // Keyboard keeps PC habits: Space/E confirm, Backspace (B) goes back/skips, Q (Z) / R change page.
+        if ((recomp_get_prompt_style() & 0xFF) == 2) {
             out |= held & (PAD_A | PAD_B);
-            if (held & PAD_Z) out |= PAD_L;
+            if (inDialog && (held & PAD_A)) out |= PAD_C_DOWN;
+            if (!inDialog && (held & PAD_Z)) out |= PAD_L;
         } else {
-            if (held & PAD_A) out |= PAD_B;
-            // Dialogue: Square is the game's B again (cuts the line short, held it skips ahead), as before the layout.
-            // Also text boxes outside a conversation (signs, scenes): 0x801ADC8F is 180 typing / 160 waiting.
-            if ((held & PAD_Z) && MENU_CALLBACKS == 0 &&
-                (player[0x9] == 0x10 || *(volatile u8*)0x801ADC8F == 180 || *(volatile u8*)0x801ADC8F == 160)) {
+            if ((!inDialog || inChoice) && (held & PAD_A)) out |= PAD_B;
+            // Dialogue: Square is the game's B (cuts the line short, held it skips ahead), separated from Circle.
+            if (inDialog && (held & PAD_Z)) {
                 out |= PAD_B;
             }
         }
@@ -3213,50 +3253,135 @@ void sky_zoom_rect(u32* f1) {
     f1[1] = ((u32)dsdx << 16) | ((u32)dtdy & 0xFFFF);
 }
 
-// A pad button drawn like the dialogue prompt: PlayStation face buttons (button 0 cross, 1 circle, 2 square,
-// 3 triangle) as shapes on a white button, Xbox face buttons as colored disks, anything else as a gray button with
-// up to 2 letters (label).
-static void draw_pad_glyph(s32 cx, s32 cy, bool sony, s32 button, const char* label, u8 alpha) {
-    static const u8 xboxColors[4][3] = { { 60, 170, 60 }, { 220, 45, 40 }, { 40, 110, 220 }, { 230, 180, 30 } };
-    static const u8 sonyColors[4][3] = { { 90, 140, 230 }, { 255, 102, 102 }, { 220, 120, 200 }, { 60, 200, 160 } };
+// Quarter-pixel rectangle (1280x960 coordinates, 10.2 fixed-point in G_FILLRECT) for crisp high-res UI icons.
+static void draw_rect_q(s32 ulx4, s32 uly4, s32 lrx4, s32 lry4, u8 r, u8 g, u8 b, u8 a) {
+    Gfx* pkt;
+    if (ulx4 < 0) ulx4 = 0;
+    if (uly4 < 0) uly4 = 0;
+    if (lrx4 <= ulx4 || lry4 <= uly4) return;
+    gDPSetPrimColor(D_801A90F0_1844F0++, 0, 0, r, g, b, a);
+    pkt = D_801A90F0_1844F0++;
+    pkt->words.w0 = (0xF6u << 24) | (((u32)lrx4 & 0xFFFu) << 12) | ((u32)lry4 & 0xFFFu);
+    pkt->words.w1 = (((u32)ulx4 & 0xFFFu) << 12) | ((u32)uly4 & 0xFFFu);
+}
+
+// High-resolution pad button glyph drawn at half-pixel resolution (640x480 grid) with horizontal span merging:
+// - PlayStation DualSense (sony && dualsense): official monochrome PS5 style (ice-white face, dark slate symbol);
+// - PlayStation DualShock (sony && !dualsense): classic dark charcoal face with Sony colored symbols;
+// - Xbox (!sony && face): official Xbox colored disks (Green A, Red B, Blue X, Yellow Y) with crisp white letters;
+// - Shoulders / Options (!face): dark matte capsule with crisp border and label.
+static void draw_pad_glyph(s32 cx, s32 cy, bool sony, bool dualsense, s32 button, const char* label, u8 alpha) {
+    static const u8 xboxColors[4][3] = { { 28, 156, 48 }, { 218, 42, 38 }, { 26, 118, 224 }, { 234, 176, 18 } };
+    static const u8 sonyClassicColors[4][3] = { { 104, 156, 242 }, { 245, 92, 86 }, { 230, 128, 208 }, { 64, 212, 164 } };
     bool face = button >= 0 && button <= 3;
+    s32 cx4 = cx * 4, cy4 = cy * 4;
     s32 x, y;
-    for (y = -6; y <= 6; y++) {
-        for (x = -6; x <= 6; x++) {
+    for (y = -12; y <= 12; y++) {
+        s32 runStart = -99, prevKind = 0;
+        u8 pr = 0, pg = 0, pb = 0, pa = 0;
+        for (x = -12; x <= 13; x++) {
             s32 d2 = x * x + y * y;
-            bool mark = FALSE;
-            if (d2 > 42) {
-                continue;
-            } else if (d2 > 30) {
-                draw_rect(cx + x, cy + y, cx + x + 1, cy + y + 1, 0, 0, 0, (u8)(alpha * 2 / 3));
-                continue;
-            }
-            if (sony && face) {
-                switch (button) {
-                    case 0: mark = (x == y || x == -y) && d2 <= 13; break;
-                    case 1: mark = d2 >= 6 && d2 <= 13; break;
-                    case 2: mark = (x == -3 || x == 3 || y == -3 || y == 3) && x >= -3 && x <= 3 && y >= -3 && y <= 3; break;
-                    default: mark = (y == 2 && x >= -3 && x <= 3) || (y >= -3 && y <= 2 && (x == (y - 2) / 2 || x == -((y - 2) / 2))); break;
-                }
-                if (mark) {
-                    draw_rect(cx + x, cy + y, cx + x + 1, cy + y + 1, sonyColors[button][0], sonyColors[button][1],
-                              sonyColors[button][2], alpha);
+            s32 kind = 0;
+            u8 r = 0, g = 0, b = 0, a = alpha;
+            if (x <= 12 && d2 <= 148) {
+                if (d2 > 112) {
+                    kind = 1;
+                    r = 14; g = 16; b = 22; a = (u8)(alpha * 4 / 5);
+                } else if (sony && face) {
+                    bool mark = FALSE;
+                    s32 ax = x < 0 ? -x : x;
+                    s32 ay = y < 0 ? -y : y;
+                    switch (button) {
+                        case 0: { // Cross
+                            s32 d1 = x - y < 0 ? y - x : x - y;
+                            s32 d3 = x + y < 0 ? -(x + y) : x + y;
+                            mark = (d1 <= 1 || d3 <= 1) && ax <= 6 && ay <= 6;
+                            break;
+                        }
+                        case 1: // Circle
+                            mark = d2 >= 24 && d2 <= 52;
+                            break;
+                        case 2: // Square
+                            mark = ax <= 6 && ay <= 6 && (ax >= 5 || ay >= 5);
+                            break;
+                        default: { // Triangle
+                            if (y >= -6 && y <= 5) {
+                                s32 hw = (y + 6) * 6 / 11;
+                                s32 diff = ax - hw;
+                                if (diff < 0) diff = -diff;
+                                mark = (y >= 4 && ax <= 6) || diff <= 1;
+                            }
+                            break;
+                        }
+                    }
+                    if (dualsense) {
+                        if (mark) {
+                            kind = 2; r = 30; g = 34; b = 44;
+                        } else if (d2 > 92) {
+                            kind = 3; r = 198; g = 202, b = 214;
+                        } else {
+                            kind = 4; r = 236; g = 238; b = 244;
+                        }
+                    } else {
+                        if (mark) {
+                            kind = 2;
+                            r = sonyClassicColors[button][0];
+                            g = sonyClassicColors[button][1];
+                            b = sonyClassicColors[button][2];
+                        } else if (d2 > 92) {
+                            kind = 3; r = 74; g = 80; b = 92;
+                        } else {
+                            kind = 4; r = 40; g = 44; b = 52;
+                        }
+                    }
+                } else if (face) {
+                    kind = 2;
+                    r = xboxColors[button][0];
+                    g = xboxColors[button][1];
+                    b = xboxColors[button][2];
+                    if (d2 > 92) {
+                        r = (u8)(r * 4 / 5);
+                        g = (u8)(g * 4 / 5);
+                        b = (u8)(b * 4 / 5);
+                        kind = 3;
+                    }
                 } else {
-                    draw_rect(cx + x, cy + y, cx + x + 1, cy + y + 1, 235, 235, 240, alpha);
+                    if (d2 > 92) {
+                        kind = 3;
+                        if (sony && dualsense) { r = 196; g = 200; b = 212; }
+                        else { r = 110; g = 116; b = 130; }
+                    } else {
+                        kind = 4;
+                        if (sony && dualsense) { r = 44; g = 48; b = 58; }
+                        else { r = 58; g = 62; b = 74; }
+                    }
                 }
-            } else if (face) {
-                draw_rect(cx + x, cy + y, cx + x + 1, cy + y + 1, xboxColors[button][0], xboxColors[button][1],
-                          xboxColors[button][2], alpha);
-            } else {
-                draw_rect(cx + x, cy + y, cx + x + 1, cy + y + 1, 110, 110, 120, alpha);
+            }
+            if (kind != prevKind) {
+                if (prevKind != 0) {
+                    draw_rect_q(cx4 + runStart * 2, cy4 + y * 2, cx4 + x * 2, cy4 + (y + 1) * 2, pr, pg, pb, pa);
+                }
+                runStart = x;
+                prevKind = kind;
+                pr = r; pg = g; pb = b; pa = a;
             }
         }
     }
     if (!(sony && face) && label != NULL) {
-        s32 n = label[1] != 0 ? 2 : 1;
-        glyph_char(cx - 1 - (n - 1) * 2, cy - 2, label[0], 255, 255, 255, alpha);
-        if (n == 2) {
-            glyph_char(cx + 1, cy - 2, label[1], 255, 255, 255, alpha);
+        static const char xboxFace[4] = { 'A', 'B', 'X', 'Y' };
+        char buf[3];
+        if (face) {
+            buf[0] = xboxFace[button];
+            buf[1] = 0;
+            label = buf;
+        }
+        {
+            s32 n = label[1] != 0 ? (label[2] != 0 ? 3 : 2) : 1;
+            s32 sx = cx - 1 - (n - 1) * 2;
+            s32 i;
+            for (i = 0; i < n; i++) {
+                glyph_char(sx + i * 4, cy - 2, label[i], 255, 255, 255, alpha);
+            }
         }
     }
 }
@@ -3270,58 +3395,87 @@ static s32 glyph_text(s32 x, s32 y, const char* text, u8 a) {
     return x;
 }
 
-// A key cap with its label, as the dialogue prompt draws keys; returns the x after it.
+// A key cap with its label, consistent across PC menus and dialogue prompts; returns the x after it.
 static s32 draw_key_cap(s32 x, s32 cy, const char* label, u8 alpha) {
     s32 w = 0;
     const char* c;
     for (c = label; *c != 0; c++) {
         w += 4;
     }
-    draw_rect(x, cy - 6, x + w + 6, cy + 7, 0, 0, 0, (u8)(alpha * 2 / 3));
-    draw_rect(x + 1, cy - 5, x + w + 5, cy + 6, 235, 235, 240, alpha);
-    draw_rect(x + 2, cy - 4, x + w + 4, cy + 4, 60, 60, 70, alpha);
+    draw_rect_q(x * 4, (cy - 6) * 4, (x + w + 6) * 4, (cy + 7) * 4, 14, 16, 22, (u8)(alpha * 4 / 5));
+    draw_rect_q((x + 1) * 4, (cy - 5) * 4, (x + w + 5) * 4, (cy + 6) * 4, 210, 216, 228, alpha);
+    draw_rect_q((x + 2) * 4 - 2, (cy - 4) * 4 - 2, (x + w + 4) * 4 + 2, (cy + 4) * 4 + 2, 44, 48, 58, alpha);
     for (c = label; *c != 0; c++) {
-        glyph_char(x + 3 + (s32)(c - label) * 4, cy - 3, *c, 255, 255, 255, alpha);
+        glyph_char(x + 3 + (s32)(c - label) * 4, cy - 2, *c, 255, 255, 255, alpha);
     }
     return x + w + 7;
 }
 
-// Button legend under the pause menu and the map: what the modern layout's buttons do there (modern_pad), with the
-// glyphs of the device in use. shortcut: shows the default layout's buttons, not the user's bindings; read the
-// bindings (like the dialogue prompt's C-Down) if menu buttons ever become rebindable in the UI.
+// Button legend across all menus, maps, shops, title/save screens and dialogue boxes.
 #define MENU_LEGEND_Y 229
 static void menu_legend_draw(void) {
     struct Item { s32 pad[2]; const char* xlabel[2]; const char* key[2]; const char* text; };
-    // pad: SDL button (0 south, 1 east, 2 west, 3 north, -1 none, 9/10 shoulders drawn with the label).
-    static const struct Item items[] = {
+    // pad: SDL button (0 south, 1 east, 2 west, 3 north, 6 start, 9/10 shoulders, -1 none).
+    static const struct Item pauseItems[] = {
         { { 1, -1 }, { NULL, NULL }, { "E", NULL }, "CONFIRM" },
         { { 0, -1 }, { NULL, NULL }, { "BKSP", NULL }, "BACK" },
         { { 9, 10 }, { "L1", "R1" }, { "Q", "R" }, "PAGE" },
         { { 3, -1 }, { NULL, NULL }, { "TAB", NULL }, "RESET" },
     };
-    // The map only closes (Triangle, Cross or Options; Circle and the shoulders do nothing there, legendshot.py).
     static const struct Item mapItems[] = {
         { { 3, 0 }, { NULL, NULL }, { "TAB", "BKSP" }, "CLOSE" },
     };
-    const struct Item* list = sMenuIsMap ? mapItems : items;
-    s32 count = sMenuIsMap ? 1 : (s32)(sizeof(items) / sizeof(items[0]));
-    s32 style = recomp_get_prompt_style() & 0xFF;
-    bool keyboard = style == 2, sony = style == 0;
-    s32 x = 52, i, k;
-    u8 alpha = 230;
+    static const struct Item titleStartItems[] = {
+        { { 6, -1 }, { "ST", NULL }, { "ENTER", NULL }, "START" },
+    };
+    static const struct Item shopItems[] = {
+        { { 1, -1 }, { NULL, NULL }, { "E", NULL }, "CONFIRM" },
+        { { 0, -1 }, { NULL, NULL }, { "BKSP", NULL }, "BACK" },
+    };
+    static const struct Item dialogItems[] = {
+        { { 2, -1 }, { NULL, NULL }, { "BKSP", NULL }, "SKIP" },
+    };
+    u8* player = D_802049B0_1DFDB0;
+    const struct Item* list = NULL;
+    s32 count = 0;
+    s32 fullStyle = recomp_get_prompt_style();
+    s32 style = fullStyle & 0xFF;
+    bool keyboard = style == 2, sony = style == 0, dualsense = ((fullStyle >> 24) & 1) != 0;
+    s32 x = 52, boxL = 44, boxR = 276, i, k;
+    u8 alpha = 235;
 
-    if (!gModernPad || MENU_CALLBACKS == 0) {
+    if (!gModernPad) {
         return;
     }
+    if (MENU_CALLBACKS != 0) {
+        if (sMenuIsMap) {
+            list = mapItems; count = 1; x = 120; boxL = 112; boxR = 196;
+        } else {
+            list = pauseItems; count = 4; x = 48; boxL = 40; boxR = 280;
+        }
+    } else if (DUNGEON_MAP_OPEN) {
+        list = mapItems; count = 1; x = 120; boxL = 112; boxR = 196;
+    } else if (TITLE_SCREEN_ACTIVE) {
+        if (TITLE_SUBSTATE >= 4) {
+            list = shopItems; count = 2; x = 92; boxL = 82; boxR = 238;
+        } else {
+            list = titleStartItems; count = 1; x = keyboard ? 132 : 141; boxL = 124; boxR = 196;
+        }
+    } else if (dialog_box_active()) {
+        list = dialogItems; count = 1; x = keyboard ? 139 : 143; boxL = 130; boxR = 190;
+    } else if (player[0x8] == 3) {
+        list = shopItems; count = 2; x = 92; boxL = 82; boxR = 238;
+    } else {
+        return;
+    }
+
     gDPPipeSync(D_801A90F0_1844F0++);
+    gDPSetScissor(D_801A90F0_1844F0++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
     gDPSetCycleType(D_801A90F0_1844F0++, G_CYC_1CYCLE);
     gDPSetRenderMode(D_801A90F0_1844F0++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
     gDPSetCombineMode(D_801A90F0_1844F0++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
     gEXSetRectAspect(D_801A90F0_1844F0++, G_EX_ASPECT_AUTO);
-    draw_rect(sMenuIsMap ? 112 : 44, MENU_LEGEND_Y - 9, sMenuIsMap ? 196 : 276, MENU_LEGEND_Y + 10, 0, 0, 20, 150);
-    if (sMenuIsMap) {
-        x = 120;
-    }
+    draw_rect_q(boxL * 4, (MENU_LEGEND_Y - 9) * 4, boxR * 4, (MENU_LEGEND_Y + 9) * 4, 8, 10, 24, 175);
     for (i = 0; i < count; i++) {
         for (k = 0; k < 2; k++) {
             if (keyboard) {
@@ -3330,11 +3484,10 @@ static void menu_legend_draw(void) {
                 }
             } else if (list[i].pad[k] >= 0) {
                 const char* label = list[i].xlabel[k];
-                // Xbox names the shoulders LB/RB.
                 if (!sony && list[i].pad[k] >= 9) {
                     label = list[i].pad[k] == 9 ? "LB" : "RB";
                 }
-                draw_pad_glyph(x + 6, MENU_LEGEND_Y, sony, list[i].pad[k], label, alpha);
+                draw_pad_glyph(x + 6, MENU_LEGEND_Y, sony, dualsense, list[i].pad[k], label, alpha);
                 x += 15;
             }
         }
@@ -3343,10 +3496,8 @@ static void menu_legend_draw(void) {
     gDPPipeSync(D_801A90F0_1844F0++);
 }
 
-// Dialogue "continue" prompt: while a text box has finished typing and waits for the player, a PlayStation circle
-// (the button bound to advance text, C-Down) bobs in the box's lower right corner, like modern games do.
-// Found by recording RAM through a conversation: the talking player sits in state 1, substate 0x10, and this byte is
-// 180 while a page is typing and 160 once it waits.
+// Dialogue "continue" prompt: while any text box (NPC, tutorial or sign) has finished typing and waits for the player,
+// the button bound to advance text (C-Down) bobs in the lower right corner.
 #define DIALOG_TYPING_BYTE (*(volatile u8*)0x801ADC8F)
 #define DIALOG_WAITING_VALUE 160
 #define DIALOG_PROMPT_X 287
@@ -3354,11 +3505,10 @@ static void menu_legend_draw(void) {
 static u32 sDialogPromptFrames = 0;
 
 static void dialog_prompt_draw(void) {
-    u8* player = D_802049B0_1DFDB0;
     s32 cx, cy, style;
     u8 alpha;
 
-    if (!(player[0x8] == 1 && player[0x9] == 0x10 && DIALOG_TYPING_BYTE == DIALOG_WAITING_VALUE)) {
+    if (!dialog_box_active() || (MSG_WAIT_MASK & 0x001E0000u) == 0) {
         sDialogPromptFrames = 0;
         return;
     }
@@ -3369,27 +3519,27 @@ static void dialog_prompt_draw(void) {
     cy = DIALOG_PROMPT_Y + (((sDialogPromptFrames / 15) & 1) ? 1 : 0);
 
     gDPPipeSync(D_801A90F0_1844F0++);
+    gDPSetScissor(D_801A90F0_1844F0++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
     gDPSetCycleType(D_801A90F0_1844F0++, G_CYC_1CYCLE);
     gDPSetRenderMode(D_801A90F0_1844F0++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
     gDPSetCombineMode(D_801A90F0_1844F0++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
     gEXSetRectAspect(D_801A90F0_1844F0++, G_EX_ASPECT_AUTO);
     style = recomp_get_prompt_style();
     if ((style & 0xFF) == 2) {
-        // Keyboard: a key cap with the bound key's letter.
-        char key = (char)((style >> 8) & 0xFF);
-        draw_rect(cx - 6, cy - 6, cx + 7, cy + 7, 0, 0, 0, (u8)(alpha * 2 / 3));
-        draw_rect(cx - 5, cy - 5, cx + 6, cy + 6, 235, 235, 240, alpha);
-        draw_rect(cx - 4, cy - 4, cx + 5, cy + 4, 60, 60, 70, alpha);
-        glyph_char(cx - 1, cy - 3, key != 0 ? key : '?', 255, 255, 255, alpha);
+        char key[2];
+        key[0] = (char)((style >> 8) & 0xFF);
+        if (key[0] == 0) key[0] = 'E';
+        key[1] = 0;
+        draw_key_cap(cx - 5, cy, key, alpha);
     } else {
-        // The pad button bound to C-Down: PlayStation face buttons as their shapes on a white button, Xbox face
-        // buttons as colored letters, anything else (shoulders, d-pad...) as a gray button with a letter.
         static const char otherLetters[15] = { 'A', 'B', 'X', 'Y', 'S', 'H', 'S', 'L', 'R', 'L', 'R', 'U', 'D', 'L', 'R' };
         s32 button = (style >> 16) & 0xFF;
+        bool sony = (style & 0xFF) == 0;
+        bool dualsense = ((style >> 24) & 1) != 0;
         char label[2];
         label[0] = button < 15 ? otherLetters[button] : '?';
         label[1] = 0;
-        draw_pad_glyph(cx, cy, (style & 0xFF) == 0, button, label, alpha);
+        draw_pad_glyph(cx, cy, sony, dualsense, button, label, alpha);
     }
     gDPPipeSync(D_801A90F0_1844F0++);
 }
@@ -3409,7 +3559,7 @@ void mouse_camera_draw_crosshair(void) {
     if (sHitmarkerFrames > 0) {
         sHitmarkerFrames--;
     }
-    if (!sCrosshairVisible) {
+    if (!sCrosshairVisible || dialog_box_active()) {
         return;
     }
 

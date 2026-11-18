@@ -91,12 +91,14 @@ extern "C" void recomp_get_focus_presses(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // Prompt glyph style (0 PlayStation, 1 Xbox, 2 keyboard) in the low byte, the keyboard key bound to C-Down (advance
-// text) in the next byte, and the SDL controller button bound to it (0xFF if none) in the third.
+// text) in the next byte, the SDL controller button bound to it (0xFF if none) in the third, and bit 24 = 1 for
+// DualSense (monochrome) vs 0 for DualShock (classic colored).
 extern "C" void recomp_get_prompt_style(uint8_t* rdram, recomp_context* ctx) {
     s32 style = (s32)recomp::get_prompt_style();
     s32 button = recomp::get_controller_binding_button(recomp::GameInput::C_DOWN);
+    s32 dualsense = recomp::is_dualsense_controller() ? 1 : 0;
     _return<s32>(ctx, style | ((s32)(unsigned char)recomp::get_keyboard_binding_char(recomp::GameInput::C_DOWN) << 8) |
-                          ((button < 0 ? 0xFF : (button & 0xFF)) << 16));
+                          ((button < 0 ? 0xFF : (button & 0xFF)) << 16) | (dualsense << 24));
 }
 
 extern "C" void recomp_stop_sprint(uint8_t* rdram, recomp_context* ctx) {

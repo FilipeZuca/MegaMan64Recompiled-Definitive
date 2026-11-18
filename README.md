@@ -18,8 +18,9 @@ and controls come back, while the graphics fixes and mod support stay.
 
 ## Features
 
-- **Modern controls** for DualSense, Xbox and keyboard/mouse: one job per button in gameplay and in menus, a button
-  legend in menus, and prompts that switch live to the device in use.
+- **Modern controls** for DualSense (monochrome PS5 style), DualShock (classic colored PlayStation style), Xbox and
+  keyboard/mouse: one job per button in gameplay and in menus, a button legend across all menus, title/save screens,
+  shops and dialogue boxes, and high-resolution prompts that switch live to the device in use.
 - **Free camera** in third person (kept out of walls) and a **first person** view with its own arms and buster;
   switch with L3 + R3.
 - **Aiming**: over-the-shoulder aim, an always-visible crosshair in third person, shots that go where it points (also
@@ -63,8 +64,7 @@ Controls and menus
 - Some enemies can't be locked on.
 - Options menu with the modern camera on: the first Esc frees the mouse and the second opens the menu; the first click
   after opening it is sometimes ignored.
-- The menu button legend shows the default layout, not remapped buttons. With Definitive Features off the buttons
-  still reach the game as bound (the defaults are the modern layout's).
+- The menu button legend shows the default layout, not remapped buttons.
 - No aim assist on the third person free aim (only while holding aim).
 
 Camera and view
