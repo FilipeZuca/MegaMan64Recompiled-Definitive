@@ -1678,7 +1678,7 @@ void func_80094154_6F554(void);
 #define PAD_START 0x1000
 static bool sMenuIsMap;
 #define MENU_CALLBACKS (*(volatile u32*)0x801D90C0) // non-zero while the pause menu or the map is open (pausefind.py)
-#define DUNGEON_MAP_OPEN (*(volatile u32*)0x8016271C == 2) // dungeon map screen (MENU_CALLBACKS stays 0 there; ramdiff)
+#define DUNGEON_MAP_OPEN (D_802049B0_1DFDB0[0x8] != 0 && *(volatile u32*)0x8016271C == 2) // dungeon map screen (MENU_CALLBACKS stays 0 there; ramdiff)
 #define PAD_STRAFE_THRESHOLD 40
 #define DODGE_WAIT_FRAMES 6
 s32 gModernPad = 1; // live switch (poke.py): 0 = buttons reach the game as bound
@@ -1752,28 +1752,56 @@ static bool any_msg_window_open(void) {
 static bool any_msg_choice_open(void) {
     s32 i;
     for (i = 0; i < 4; i++) {
-        u32 flags = *(volatile u32*)(MSG_WIN_BASE + (u32)i * MSG_WIN_STRIDE);
-        if ((flags & 0x80002000u) == 0x80002000u) {
-            return TRUE;
+        u32 win = MSG_WIN_BASE + (u32)i * MSG_WIN_STRIDE;
+        u32 flags = *(volatile u32*)win;
+        if ((flags & 0x80000000u) == 0) continue;
+        if ((flags & 0x00006800u) != 0) return TRUE;
+        u32 sp = *(volatile u32*)(win + 0x6C);
+        if ((sp & 0xFF000000u) == 0x80000000u) {
+            u8 op = *(volatile u8*)sp;
+            if (op == 0x97 || op == 0xCE || op == 0xD9 || op == 0xDC ||
+                op == 0xE2 || op == 0xE4 || op == 0xE8 || op == 0xE9 ||
+                op == 0xEA || op == 0xEC) {
+                return TRUE;
+            }
         }
     }
     return FALSE;
 }
 
+static void enable_msg_choice_cancel(void) {
+    s32 i;
+    for (i = 0; i < 4; i++) {
+        u32 win = MSG_WIN_BASE + (u32)i * MSG_WIN_STRIDE;
+        u32 flags = *(volatile u32*)win;
+        if ((flags & 0x80000000u) == 0) continue;
+        u32 sp = *(volatile u32*)(win + 0x6C);
+        if ((sp & 0xFF000000u) == 0x80000000u) {
+            u8 op = *(volatile u8*)sp;
+            if (op == 0x97 || op == 0xE8 || op == 0xEA) {
+                *(volatile u32*)win = flags | 0x00008000u;
+            }
+        }
+    }
+}
+
 static bool dialog_box_active(void) {
     u8* player = D_802049B0_1DFDB0;
-    if (MENU_CALLBACKS != 0 || DUNGEON_MAP_OPEN || TITLE_SCREEN_ACTIVE || player[0x8] == 3) {
+    if (MENU_CALLBACKS != 0 || DUNGEON_MAP_OPEN || TITLE_SCREEN_ACTIVE || any_msg_choice_open()) {
         return FALSE;
+    }
+    if (any_msg_window_open()) {
+        return TRUE;
     }
     if (player[0x8] == 1 && player[0x9] == 0x10) {
         return TRUE;
     }
-    return any_msg_window_open();
+    return FALSE;
 }
 
 static s32 pad_menu_context(void) {
     u8* player = D_802049B0_1DFDB0;
-    if (MENU_CALLBACKS != 0 || DUNGEON_MAP_OPEN || TITLE_SCREEN_ACTIVE) {
+    if (MENU_CALLBACKS != 0 || DUNGEON_MAP_OPEN || TITLE_SCREEN_ACTIVE || any_msg_choice_open()) {
         return TRUE;
     }
     // Shops put Mega Man in state 3 with his input cleared (0x40); other game screens clear it too (dungeon map).
@@ -1800,7 +1828,10 @@ static void modern_pad(u8* pad, u16 prevRaw) {
 
     if (menu) {
         bool inDialog = dialog_box_active();
-        bool inChoice = inDialog && any_msg_choice_open();
+        bool inChoice = any_msg_choice_open();
+        if (inChoice) {
+            enable_msg_choice_cancel();
+        }
         // Dialogue keeps C-Down too: the game advances text with it (both NPC conversations and tutorial/sign boxes).
         if (held & PAD_C_DOWN) out |= PAD_A | (inDialog ? PAD_C_DOWN : 0);
         // One job per button (menu_legend_draw shows them): Circle confirms, Cross goes back, L1/R1 change page,
@@ -3461,10 +3492,10 @@ static void menu_legend_draw(void) {
         } else {
             list = titleStartItems; count = 1; x = keyboard ? 132 : 141; boxL = 124; boxR = 196;
         }
+    } else if (any_msg_choice_open()) {
+        list = shopItems; count = 2; x = 92; boxL = 82; boxR = 238;
     } else if (dialog_box_active()) {
         list = dialogItems; count = 1; x = keyboard ? 139 : 143; boxL = 130; boxR = 190;
-    } else if (player[0x8] == 3) {
-        list = shopItems; count = 2; x = 92; boxL = 82; boxR = 238;
     } else {
         return;
     }
@@ -3559,7 +3590,7 @@ void mouse_camera_draw_crosshair(void) {
     if (sHitmarkerFrames > 0) {
         sHitmarkerFrames--;
     }
-    if (!sCrosshairVisible || dialog_box_active()) {
+    if (!sCrosshairVisible || dialog_box_active() || any_msg_choice_open()) {
         return;
     }
 

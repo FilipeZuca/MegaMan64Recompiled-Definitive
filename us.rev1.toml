@@ -434,23 +434,28 @@ value = 0x2402FA00 # addiu $v0, $zero, -0x600
 
 [[patches.instruction]]
 func = "func_8003912C_1452C"
+vram = 0x800395D8
+value = 0x2E027FFF # sltiu $v0, $s0, 0x7FFF (bypass room PVS bitmask for flat ocean/fill tiles $s0 >= 0x8000)
+
+[[patches.instruction]]
+func = "func_8003912C_1452C"
 vram = 0x8003980C
-value = 0x240D0600 # addiu $t5, $zero, 0x600
+value = 0x240D7FFF # addiu $t5, $zero, 0x7FFF
 
 [[patches.instruction]]
 func = "func_8003912C_1452C"
 vram = 0x80039AB4
-value = 0x240D0600 # addiu $t5, $zero, 0x600
+value = 0x240D7FFF # addiu $t5, $zero, 0x7FFF
 
 [[patches.instruction]]
 func = "func_8003912C_1452C"
 vram = 0x80039B5C
-value = 0x240D0600 # addiu $t5, $zero, 0x600
+value = 0x240D7FFF # addiu $t5, $zero, 0x7FFF
 
 [[patches.instruction]]
 func = "func_8003912C_1452C"
 vram = 0x80039C54
-value = 0x240D0600 # addiu $t5, $zero, 0x600
+value = 0x240D7FFF # addiu $t5, $zero, 0x7FFF
 
 # Close objects: these object draws skip anything whose depth in front of the camera is under ~48 units (0x30, or
 # 0xC after dividing by 4). The third person camera never gets that close, but the first person camera does, and

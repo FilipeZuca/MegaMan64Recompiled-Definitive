@@ -44,6 +44,12 @@ RECOMP_PATCH void func_800868C0_61CC0(s16 arg0, s16 arg1, s16 arg2, s16 arg3) {
         arg2 = 0;
         arg1 = 0x7F;
         arg3 = 0x7F;
+        if (D_800CEA24_A9E24 != 0) {
+            *(volatile s32*)0x8017B220 = 0;
+            *(volatile s32*)0x8017B224 = 0;
+            *(volatile s32*)0x8017B228 = *(volatile u16*)0x802049AE;
+            *(volatile s32*)0x8017B22C = *(volatile u16*)0x801D8C7A;
+        }
     }
 
     if (D_800CEA24_A9E24 != 0) {
