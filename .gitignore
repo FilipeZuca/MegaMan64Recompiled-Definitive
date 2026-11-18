@@ -85,3 +85,6 @@ tools/re/*.txt
 tools/re/*.csv
 tools/re/*.log
 !tools/build-windows.ps1
+
+# Local agent skills (never push to public fork)
+.agent/
