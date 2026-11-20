@@ -3296,125 +3296,63 @@ static void draw_rect_q(s32 ulx4, s32 uly4, s32 lrx4, s32 lry4, u8 r, u8 g, u8 b
     pkt->words.w1 = (((u32)ulx4 & 0xFFFu) << 12) | ((u32)uly4 & 0xFFFu);
 }
 
-// High-resolution pad button glyph drawn at half-pixel resolution (640x480 grid) with horizontal span merging:
-// - PlayStation DualSense (sony && dualsense): official monochrome PS5 style (ice-white face, dark slate symbol);
-// - PlayStation DualShock (sony && !dualsense): classic dark charcoal face with Sony colored symbols;
-// - Xbox (!sony && face): official Xbox colored disks (Green A, Red B, Blue X, Yellow Y) with crisp white letters;
-// - Shoulders / Options (!face): dark matte capsule with crisp border and label.
-static void draw_pad_glyph(s32 cx, s32 cy, bool sony, bool dualsense, s32 button, const char* label, u8 alpha) {
-    static const u8 xboxColors[4][3] = { { 28, 156, 48 }, { 218, 42, 38 }, { 26, 118, 224 }, { 234, 176, 18 } };
-    static const u8 sonyClassicColors[4][3] = { { 104, 156, 242 }, { 245, 92, 86 }, { 230, 128, 208 }, { 64, 212, 164 } };
-    bool face = button >= 0 && button <= 3;
-    s32 cx4 = cx * 4, cy4 = cy * 4;
-    s32 x, y;
-    for (y = -12; y <= 12; y++) {
-        s32 runStart = -99, prevKind = 0;
-        u8 pr = 0, pg = 0, pb = 0, pa = 0;
-        for (x = -12; x <= 13; x++) {
-            s32 d2 = x * x + y * y;
-            s32 kind = 0;
-            u8 r = 0, g = 0, b = 0, a = alpha;
-            if (x <= 12 && d2 <= 148) {
-                if (d2 > 112) {
-                    kind = 1;
-                    r = 14; g = 16; b = 22; a = (u8)(alpha * 4 / 5);
-                } else if (sony && face) {
-                    bool mark = FALSE;
-                    s32 ax = x < 0 ? -x : x;
-                    s32 ay = y < 0 ? -y : y;
-                    switch (button) {
-                        case 0: { // Cross
-                            s32 d1 = x - y < 0 ? y - x : x - y;
-                            s32 d3 = x + y < 0 ? -(x + y) : x + y;
-                            mark = (d1 <= 1 || d3 <= 1) && ax <= 6 && ay <= 6;
-                            break;
-                        }
-                        case 1: // Circle
-                            mark = d2 >= 24 && d2 <= 52;
-                            break;
-                        case 2: // Square
-                            mark = ax <= 6 && ay <= 6 && (ax >= 5 || ay >= 5);
-                            break;
-                        default: { // Triangle
-                            if (y >= -6 && y <= 5) {
-                                s32 hw = (y + 6) * 6 / 11;
-                                s32 diff = ax - hw;
-                                if (diff < 0) diff = -diff;
-                                mark = (y >= 4 && ax <= 6) || diff <= 1;
-                            }
-                            break;
-                        }
-                    }
-                    if (dualsense) {
-                        if (mark) {
-                            kind = 2; r = 30; g = 34; b = 44;
-                        } else if (d2 > 92) {
-                            kind = 3; r = 198; g = 202, b = 214;
-                        } else {
-                            kind = 4; r = 236; g = 238; b = 244;
-                        }
-                    } else {
-                        if (mark) {
-                            kind = 2;
-                            r = sonyClassicColors[button][0];
-                            g = sonyClassicColors[button][1];
-                            b = sonyClassicColors[button][2];
-                        } else if (d2 > 92) {
-                            kind = 3; r = 74; g = 80; b = 92;
-                        } else {
-                            kind = 4; r = 40; g = 44; b = 52;
-                        }
-                    }
-                } else if (face) {
-                    kind = 2;
-                    r = xboxColors[button][0];
-                    g = xboxColors[button][1];
-                    b = xboxColors[button][2];
-                    if (d2 > 92) {
-                        r = (u8)(r * 4 / 5);
-                        g = (u8)(g * 4 / 5);
-                        b = (u8)(b * 4 / 5);
-                        kind = 3;
-                    }
-                } else {
-                    if (d2 > 92) {
-                        kind = 3;
-                        if (sony && dualsense) { r = 196; g = 200; b = 212; }
-                        else { r = 110; g = 116; b = 130; }
-                    } else {
-                        kind = 4;
-                        if (sony && dualsense) { r = 44; g = 48; b = 58; }
-                        else { r = 58; g = 62; b = 74; }
-                    }
-                }
-            }
-            if (kind != prevKind) {
-                if (prevKind != 0) {
-                    draw_rect_q(cx4 + runStart * 2, cy4 + y * 2, cx4 + x * 2, cy4 + (y + 1) * 2, pr, pg, pb, pa);
-                }
-                runStart = x;
-                prevKind = kind;
-                pr = r; pg = g; pb = b; pa = a;
-            }
+#include "pad_glyph_tex.h"
+
+// Pad button glyph for the mod's legends and the dialogue "continue" prompt: a 16x16 texture per device and SDL button
+// (0 south, 1 east, 2 west, 3 north, 4 back, 5 guide, 6 start, 7/8 sticks, 9/10 shoulders, 11-14 d-pad), drawn from
+// the same designs as the game-text icons (texturas/prompt_glyphs.py, which writes pad_glyph_tex.h). The active
+// device's prompt pack replaces it with the 96x96 drawing; without the pack the 16x16 one shows. Copied into the
+// frame's graphics heap so the RDP reads it from the game's RDRAM like any other texture. Leaves the combiner on
+// G_CC_PRIMITIVE for the plain rectangles the callers draw next.
+static void draw_pad_glyph(s32 cx, s32 cy, bool sony, bool dualsense, s32 button, u8 alpha) {
+    s32 look = sony ? (dualsense ? 0 : 1) : 2;
+    volatile u32* tex; // volatile: a plain loop becomes a memcpy call, which the patches don't have
+    s32 i;
+
+    if (button < 0 || button > 14) {
+        button = 5; // not a known button: plain round button
+    }
+    tex = (volatile u32*)func_800281C8_35C8(sizeof(sPadGlyphTex[0][0]));
+    if (tex == NULL) {
+        return;
+    }
+    for (i = 0; i < 256; i++) {
+        tex[i] = sPadGlyphTex[look][button][i];
+    }
+    gDPPipeSync(D_801A90F0_1844F0++);
+    gDPSetTextureLUT(D_801A90F0_1844F0++, G_TT_NONE);
+    gDPSetTexturePersp(D_801A90F0_1844F0++, G_TP_NONE);
+    gDPSetTextureFilter(D_801A90F0_1844F0++, G_TF_BILERP);
+    gDPSetCombineMode(D_801A90F0_1844F0++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+    gDPSetPrimColor(D_801A90F0_1844F0++, 0, 0, 255, 255, 255, alpha);
+    gDPLoadTextureBlock(D_801A90F0_1844F0++, tex, G_IM_FMT_RGBA, G_IM_SIZ_32b, 16, 16, 0, G_TX_NOMIRROR | G_TX_CLAMP,
+                        G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+    gSPTextureRectangle(D_801A90F0_1844F0++, (cx - 8) * 4, (cy - 8) * 4, (cx + 8) * 4, (cy + 8) * 4, G_TX_RENDERTILE, 0, 0,
+                        1 << 10, 1 << 10);
+    gDPPipeSync(D_801A90F0_1844F0++);
+    gDPSetCombineMode(D_801A90F0_1844F0++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+}
+
+// Live (poke.py): frames left to draw every legend glyph of every device at the top of the screen, so the texture dump
+// (texturas/dump_live) records all of them for the prompt packs. 0 = off.
+s32 gDbgGlyphSheet = 0;
+static void glyph_sheet_draw(void) {
+    s32 look, b;
+    if (gDbgGlyphSheet <= 0) {
+        return;
+    }
+    gDbgGlyphSheet--;
+    gDPPipeSync(D_801A90F0_1844F0++);
+    gDPSetScissor(D_801A90F0_1844F0++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    gDPSetCycleType(D_801A90F0_1844F0++, G_CYC_1CYCLE);
+    gDPSetRenderMode(D_801A90F0_1844F0++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
+    gEXSetRectAspect(D_801A90F0_1844F0++, G_EX_ASPECT_AUTO);
+    for (look = 0; look < 3; look++) {
+        for (b = 0; b < 15; b++) {
+            draw_pad_glyph(30 + b * 18, 30 + look * 20, look < 2, look == 0, b, 255);
         }
     }
-    if (!(sony && face) && label != NULL) {
-        static const char xboxFace[4] = { 'A', 'B', 'X', 'Y' };
-        char buf[3];
-        if (face) {
-            buf[0] = xboxFace[button];
-            buf[1] = 0;
-            label = buf;
-        }
-        {
-            s32 n = label[1] != 0 ? (label[2] != 0 ? 3 : 2) : 1;
-            s32 sx = cx - 1 - (n - 1) * 2;
-            s32 i;
-            for (i = 0; i < n; i++) {
-                glyph_char(sx + i * 4, cy - 2, label[i], 255, 255, 255, alpha);
-            }
-        }
-    }
+    gDPPipeSync(D_801A90F0_1844F0++);
 }
 
 static s32 glyph_text(s32 x, s32 y, const char* text, u8 a) {
@@ -3445,26 +3383,26 @@ static s32 draw_key_cap(s32 x, s32 cy, const char* label, u8 alpha) {
 // Button legend across all menus, maps, shops, title/save screens and dialogue boxes.
 #define MENU_LEGEND_Y 229
 static void menu_legend_draw(void) {
-    struct Item { s32 pad[2]; const char* xlabel[2]; const char* key[2]; const char* text; };
-    // pad: SDL button (0 south, 1 east, 2 west, 3 north, 6 start, 9/10 shoulders, -1 none).
+    struct Item { s32 pad[2]; const char* key[2]; const char* text; };
+    // pad: SDL button (0 south, 1 east, 2 west, 3 north, 6 start, 9/10 shoulders, -1 none); draw_pad_glyph labels it.
     static const struct Item pauseItems[] = {
-        { { 1, -1 }, { NULL, NULL }, { "E", NULL }, "CONFIRM" },
-        { { 0, -1 }, { NULL, NULL }, { "BKSP", NULL }, "BACK" },
-        { { 9, 10 }, { "L1", "R1" }, { "Q", "R" }, "PAGE" },
-        { { 3, -1 }, { NULL, NULL }, { "TAB", NULL }, "RESET" },
+        { { 1, -1 }, { "E", NULL }, "CONFIRM" },
+        { { 0, -1 }, { "BKSP", NULL }, "BACK" },
+        { { 9, 10 }, { "Q", "R" }, "PAGE" },
+        { { 3, -1 }, { "TAB", NULL }, "RESET" },
     };
     static const struct Item mapItems[] = {
-        { { 3, 0 }, { NULL, NULL }, { "TAB", "BKSP" }, "CLOSE" },
+        { { 3, 0 }, { "TAB", "BKSP" }, "CLOSE" },
     };
     static const struct Item titleStartItems[] = {
-        { { 6, -1 }, { "ST", NULL }, { "ENTER", NULL }, "START" },
+        { { 6, -1 }, { "ENTER", NULL }, "START" },
     };
     static const struct Item shopItems[] = {
-        { { 1, -1 }, { NULL, NULL }, { "E", NULL }, "CONFIRM" },
-        { { 0, -1 }, { NULL, NULL }, { "BKSP", NULL }, "BACK" },
+        { { 1, -1 }, { "E", NULL }, "CONFIRM" },
+        { { 0, -1 }, { "BKSP", NULL }, "BACK" },
     };
     static const struct Item dialogItems[] = {
-        { { 2, -1 }, { NULL, NULL }, { "BKSP", NULL }, "SKIP" },
+        { { 2, -1 }, { "BKSP", NULL }, "SKIP" },
     };
     u8* player = D_802049B0_1DFDB0;
     const struct Item* list = NULL;
@@ -3472,7 +3410,7 @@ static void menu_legend_draw(void) {
     s32 fullStyle = recomp_get_prompt_style();
     s32 style = fullStyle & 0xFF;
     bool keyboard = style == 2, sony = style == 0, dualsense = ((fullStyle >> 24) & 1) != 0;
-    s32 x = 52, boxL = 44, boxR = 276, i, k;
+    s32 x, w, i, k;
     u8 alpha = 235;
 
     if (!gModernPad) {
@@ -3480,25 +3418,52 @@ static void menu_legend_draw(void) {
     }
     if (MENU_CALLBACKS != 0) {
         if (sMenuIsMap) {
-            list = mapItems; count = 1; x = 120; boxL = 112; boxR = 196;
+            list = mapItems; count = 1;
         } else {
-            list = pauseItems; count = 4; x = 48; boxL = 40; boxR = 280;
+            list = pauseItems; count = 4;
         }
     } else if (DUNGEON_MAP_OPEN) {
-        list = mapItems; count = 1; x = 120; boxL = 112; boxR = 196;
+        list = mapItems; count = 1;
     } else if (TITLE_SCREEN_ACTIVE) {
         if (TITLE_SUBSTATE >= 4) {
-            list = shopItems; count = 2; x = 92; boxL = 82; boxR = 238;
+            list = shopItems; count = 2;
         } else {
-            list = titleStartItems; count = 1; x = keyboard ? 132 : 141; boxL = 124; boxR = 196;
+            list = titleStartItems; count = 1;
         }
     } else if (any_msg_choice_open()) {
-        list = shopItems; count = 2; x = 92; boxL = 82; boxR = 238;
+        list = shopItems; count = 2;
     } else if (dialog_box_active()) {
-        list = dialogItems; count = 1; x = keyboard ? 139 : 143; boxL = 130; boxR = 190;
+        list = dialogItems; count = 1;
     } else {
         return;
     }
+
+    // Width of the row with the same advances as the drawing below, so row and box are centred on the screen.
+    w = 0;
+    for (i = 0; i < count; i++) {
+        for (k = 0; k < 2; k++) {
+            if (keyboard) {
+                if (list[i].key[k] != NULL) {
+                    const char* c;
+                    for (c = list[i].key[k]; *c != 0; c++) {
+                        w += 4;
+                    }
+                    w += 8;
+                }
+            } else if (list[i].pad[k] >= 0) {
+                w += 15;
+            }
+        }
+        {
+            const char* c;
+            for (c = list[i].text; *c != 0; c++) {
+                w += 4;
+            }
+        }
+        w += 2 + 8;
+    }
+    w -= 9; // no gap after the last label, whose last letter is 3 pixels wide
+    x = (SCREEN_WIDTH - w) / 2;
 
     gDPPipeSync(D_801A90F0_1844F0++);
     gDPSetScissor(D_801A90F0_1844F0++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -3506,7 +3471,7 @@ static void menu_legend_draw(void) {
     gDPSetRenderMode(D_801A90F0_1844F0++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
     gDPSetCombineMode(D_801A90F0_1844F0++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
     gEXSetRectAspect(D_801A90F0_1844F0++, G_EX_ASPECT_AUTO);
-    draw_rect_q(boxL * 4, (MENU_LEGEND_Y - 9) * 4, boxR * 4, (MENU_LEGEND_Y + 9) * 4, 8, 10, 24, 175);
+    draw_rect_q((x - 8) * 4, (MENU_LEGEND_Y - 9) * 4, (x + w + 8) * 4, (MENU_LEGEND_Y + 9) * 4, 8, 10, 24, 175);
     for (i = 0; i < count; i++) {
         for (k = 0; k < 2; k++) {
             if (keyboard) {
@@ -3514,11 +3479,7 @@ static void menu_legend_draw(void) {
                     x = draw_key_cap(x, MENU_LEGEND_Y, list[i].key[k], alpha) + 1;
                 }
             } else if (list[i].pad[k] >= 0) {
-                const char* label = list[i].xlabel[k];
-                if (!sony && list[i].pad[k] >= 9) {
-                    label = list[i].pad[k] == 9 ? "LB" : "RB";
-                }
-                draw_pad_glyph(x + 6, MENU_LEGEND_Y, sony, dualsense, list[i].pad[k], label, alpha);
+                draw_pad_glyph(x + 6, MENU_LEGEND_Y, sony, dualsense, list[i].pad[k], alpha);
                 x += 15;
             }
         }
@@ -3563,14 +3524,10 @@ static void dialog_prompt_draw(void) {
         key[1] = 0;
         draw_key_cap(cx - 5, cy, key, alpha);
     } else {
-        static const char otherLetters[15] = { 'A', 'B', 'X', 'Y', 'S', 'H', 'S', 'L', 'R', 'L', 'R', 'U', 'D', 'L', 'R' };
         s32 button = (style >> 16) & 0xFF;
         bool sony = (style & 0xFF) == 0;
         bool dualsense = ((style >> 24) & 1) != 0;
-        char label[2];
-        label[0] = button < 15 ? otherLetters[button] : '?';
-        label[1] = 0;
-        draw_pad_glyph(cx, cy, sony, dualsense, button, label, alpha);
+        draw_pad_glyph(cx, cy, sony, dualsense, button, alpha);
     }
     gDPPipeSync(D_801A90F0_1844F0++);
 }
@@ -3586,6 +3543,7 @@ void mouse_camera_draw_crosshair(void) {
     sprint_vignette_draw();
     dialog_prompt_draw();
     menu_legend_draw();
+    glyph_sheet_draw();
 
     if (sHitmarkerFrames > 0) {
         sHitmarkerFrames--;
