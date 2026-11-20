@@ -29,6 +29,22 @@ typedef struct {
 
 
 s32 gFillTileHack = 1; // live switch (tools/re/poke.py)
+
+// Tutorial sea (ovl2 func_8023BFF0, us.rev1.toml "Tutorial sea"): a 16x16 grid of 4096-unit quads fixed around the
+// world origin, so far cameras saw it end. Moves the grid, in whole quads, to the camera: adds R * offset to each quad's
+// view-space position (s32, so it isn't limited by the s16 positions the game feeds in). out = sp + 0x2C.
+void sea_follow_camera(s32* out) {
+    volatile s16* r = (volatile s16*)0x801D4760; // view rotation, Q12, rows at [0..2] [3..5] [6..8]
+    volatile s32* t = (volatile s32*)0x801D4774; // view translation
+    s32 camX = -((r[0] * t[0] + r[3] * t[1] + r[6] * t[2]) >> 12); // camera = -R^T * t
+    s32 camZ = -((r[2] * t[0] + r[5] * t[1] + r[8] * t[2]) >> 12);
+    s32 ox = (camX + 0x800) & ~0xFFF;
+    s32 oz = (camZ + 0x800) & ~0xFFF;
+    out[0] += (r[0] * ox + r[2] * oz) >> 12;
+    out[1] += (r[3] * ox + r[5] * oz) >> 12;
+    out[2] += (r[6] * ox + r[8] * oz) >> 12;
+}
+
 //render_fill_tile
 RECOMP_PATCH void func_800868C0_61CC0(s16 arg0, s16 arg1, s16 arg2, s16 arg3) {
     s32 var_v0;

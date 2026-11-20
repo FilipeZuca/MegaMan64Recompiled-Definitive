@@ -457,6 +457,47 @@ func = "func_8003912C_1452C"
 vram = 0x80039C54
 value = 0x240D7FFF # addiu $t5, $zero, 0x7FFF
 
+# Tutorial sea (ovl2) - func_8023BFF0 draws the sea as a 16x16 grid of 4096-unit quads and skips each one whose centre
+# is deeper than 0x3BFF or off a 4:3 screen. The original's far plane and fog hid where that stops; with the longer
+# draw distance and widescreen the sea ended in steps with sky under it. Deeper limit, wider screen bounds, and the grid
+# follows the camera (sea_follow_camera in tag_terrain.c) so the sea never ends.
+[[patches.instruction]]
+func = "func_8023BFF0_ovl2"
+vram = 0x8023C2F4
+value = 0x2C427FFF # sltiu $v0, $v0, 0x7FFF (was 0x3BFF)
+
+[[patches.instruction]]
+func = "func_8023BFF0_ovl2"
+vram = 0x8023C33C
+value = 0x24420800 # addiu $v0, $v0, 0x800 (was 0x29F)
+
+[[patches.instruction]]
+func = "func_8023BFF0_ovl2"
+vram = 0x8023C340
+value = 0x2C421000 # sltiu $v0, $v0, 0x1000 (was 0x53F)
+
+[[patches.instruction]]
+func = "func_8023BFF0_ovl2"
+vram = 0x8023C37C
+value = 0x24420600 # addiu $v0, $v0, 0x600 (was 0x1B7)
+
+[[patches.instruction]]
+func = "func_8023BFF0_ovl2"
+vram = 0x8023C380
+value = 0x2C420C00 # sltiu $v0, $v0, 0xC00 (was 0x36F)
+
+[[patches.hook]]
+func = "func_8023BFF0_ovl2"
+before_vram = 0x8023C2C0
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		ctx->r4 = ADD32(savedCtx.r29, 0x2C);
+		sea_follow_camera(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""
+
 # Close objects: these object draws skip anything whose depth in front of the camera is under ~48 units (0x30, or
 # 0xC after dividing by 4). The third person camera never gets that close, but the first person camera does, and
 # chests or save points vanished when walking up to them. Only objects behind the camera are skipped now.
