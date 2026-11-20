@@ -298,7 +298,8 @@ bool sdl_event_filter(void* userdata, SDL_Event* event) {
                     const std::string pack = "mm64_hd_textures";
                     bool on = !recomp::mods::is_mod_enabled(pack);
                     recomp::mods::enable_mod(pack, on);
-                    printf("[F8] HD textures %s\n", on ? "on" : "off");
+                    printf("[F8] texturas HD %s\n", on ? "ligadas" : "desligadas");
+                    fflush(stdout);
                 }
                 // F locks on to an enemy, like R3 (fixed key).
                 if (zelda64::get_definitive_mode() == zelda64::DefinitiveMode::On &&

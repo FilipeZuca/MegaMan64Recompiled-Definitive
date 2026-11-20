@@ -16,7 +16,10 @@ s32 gDbgSkipMask = 0; // Bit n: never interpolate matrices tagged with id n (ter
 s32 gDbgWrapMode = 3; // How the world loop is handled: 0 tag offset (+ actors skipped), 1 skip everything, 2 nothing.
 
 // Called by the us.rev1.toml draw distance hook: scales each area's far plane.
+void debug_log_draw_distance(s32 far, s32 scale);
+void debug_log_frame(bool wrapFrame);
 s32 draw_distance_scale(s32 far) {
+    debug_log_draw_distance(far, gDbgDrawScale);
     return far * gDbgDrawScale;
 }
 
@@ -301,6 +304,7 @@ RECOMP_PATCH void func_800276EC_2AEC(s32 arg0) {
         // recomp_printf("-----Begin Frame----- \n");
         //@recomp check if the camera has jumped this frame
         recomp_check_camera_jump();
+        debug_log_frame(sWrapFrame || sTerrainWrapFrame);
         do {
             temp_v0 = gfxContext->fadeoutTimer;
             if (temp_v0 != 0) {
