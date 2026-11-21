@@ -147,21 +147,64 @@ static bool menu_fill_edge_quad(u8* elem) {
     return FALSE;
 }
 
-// Textured background: stretched to the window width and taller by the same factor from the top, so the picture
-// keeps its proportions (its bottom goes under the bands below it).
+// Textured background, stretched to the window width. The title picture (two strip columns: x 0..160 and 128..320)
+// only in width: the HD pack holds a 16:9 picture squeezed into the 4:3 strips. Scrolling tile backgrounds (pause,
+// Load Data) also grow taller by the same factor from the top, so the pattern keeps its proportions (the bottom goes
+// off screen). Every tile is scaled, not only the ones on the edge: tiles are matched by the texture of the edge
+// ones (PSX style CLUT at +0xE and tpage at +0x16). Vertices: 0 (x0,y0), 1 (x1,y0), 2 (x0,y1), 3 (x1,y1).
+// Tiles taller than one TMEM load are drawn in chunks placed by texture rows, ignoring the quad's height, so tiles
+// are not scaled here: menu_fill_end scales the texture rectangles func_8002D370 emitted (from sTileDl on).
+static u32 sTileBgTex = 0;
+static Gfx* sTileDl;
+static f32 sTileK;
 void menu_fill_quad(u8* elem) {
     f32 k = recomp_get_target_aspect_ratio(4.0f / 3.0f) / (4.0f / 3.0f);
-    s32 i;
-    sMenuFill = menu_fill_edge_quad(elem) && k > 1.0f;
-    sMenuBgSeen |= sMenuFill;
-    if (!sMenuFill) {
+    s16 x0 = *(s16*)(elem + 8), x1 = *(s16*)(elem + 0x10);
+    u32 tex = ((u32)*(u16*)(elem + 0xE) << 16) | *(u16*)(elem + 0x16);
+    bool title = (x0 == 0 && x1 == 160) || (x0 == 128 && x1 == SCREEN_WIDTH);
+    bool edge = x0 <= 0 || x1 >= SCREEN_WIDTH;
+    sMenuFill = 0;
+    // sTileBgTex is kept between menu openings: otherwise the first frames scale only the edge tiles.
+    if (gMenuScissor != 2 || k <= 1.0f || !(menu_scene() || *(volatile u32*)0x801D90C0 != 0)) {
         return;
     }
-    for (i = 0; i < 4; i++) {
-        s16* y = (s16*)(elem + 10 + 8 * i);
-        *y = (s16)(*y * k);
+    if (title) {
+        sMenuFill = 1;
+        sMenuBgSeen = 1;
+        gEXSetRectAspect(D_801A90F0_1844F0++, G_EX_ASPECT_STRETCH);
+        return;
     }
+    if (edge) {
+        sTileBgTex = tex;
+    }
+    if (sTileBgTex == 0 || tex != sTileBgTex) {
+        return;
+    }
+    sMenuFill = 3;
+    sMenuBgSeen = 1;
     gEXSetRectAspect(D_801A90F0_1844F0++, G_EX_ASPECT_STRETCH);
+    sTileDl = D_801A90F0_1844F0;
+    sTileK = k;
+}
+
+// Texture rectangles of a tile (E4 lrx/lry, ul in word 1, 10.2 fixed; F1 word 1 = dsdx << 16 | dtdy): y and the
+// rows step scaled together, so the texture keeps its proportions from the top of the screen. y stays on whole rows:
+// RT64 shifts t when uly has a fraction (vFractionOffset), which left a cut at every tile join.
+static void menu_fill_tile_rects(void) {
+    Gfx* g;
+    for (g = sTileDl; g < D_801A90F0_1844F0; g++) {
+        u32 op = g->words.w0 >> 24;
+        if (op == 0xE4) {
+            u32 lry = g->words.w0 & 0xFFF, uly = g->words.w1 & 0xFFF;
+            lry = (u32)(lry * sTileK + 0.5f) & ~3u;
+            uly = (u32)(uly * sTileK + 0.5f) & ~3u;
+            g->words.w0 = (g->words.w0 & ~0xFFFu) | (lry > 0xFFF ? 0xFFF : lry);
+            g->words.w1 = (g->words.w1 & ~0xFFFu) | (uly > 0xFFF ? 0xFFF : uly);
+        } else if (op == 0xF1) {
+            u32 dtdy = (u32)((g->words.w1 & 0xFFFF) / sTileK + 0.5f);
+            g->words.w1 = (g->words.w1 & 0xFFFF0000u) | dtdy;
+        }
+    }
 }
 
 // Full width shaded bands (fade to black, green floor): triangles outside the 4:3 viewport are clipped, so after the
@@ -218,7 +261,10 @@ static void menu_fill_band_sides(void) {
 }
 
 void menu_fill_end(void) {
-    if (sMenuFill == 1) {
+    if (sMenuFill == 3) {
+        menu_fill_tile_rects();
+        gEXSetRectAspect(D_801A90F0_1844F0++, G_EX_ASPECT_AUTO);
+    } else if (sMenuFill == 1) {
         gEXSetRectAspect(D_801A90F0_1844F0++, G_EX_ASPECT_AUTO);
     } else if (sMenuFill == 2) {
         menu_fill_band_sides();
