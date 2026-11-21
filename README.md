@@ -1,39 +1,89 @@
 # MegaMan64Recompiled — Definitive
 
-A fork of [MegaMan64Recompiled](https://github.com/MegaMan64Recomp/MegaMan64Recompiled), the native PC port of
-**Mega Man 64**, with modern controls, a free first and third person camera, aiming, lock-on, visual fixes and
-**working mod support** (`.nrm` mods and RT64 texture packs).
+[![Latest release](https://img.shields.io/github/v/release/FilipeZuca/MegaMan64Recompiled-Definitive?include_prereleases&label=release)](https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/FilipeZuca/MegaMan64Recompiled-Definitive/total)](https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/releases)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
+![Platform: Windows](https://img.shields.io/badge/platform-Windows-lightgrey)
 
-> **Beta.** Everything below was tested piece by piece, but the game has not been played start to finish with it yet.
-> Expect bugs; see [Known issues](#known-issues) and please report what you find in the Issues tab.
+**Mega Man 64** on PC with modern controls, a free first and third person camera, aiming, lock-on, widescreen, an HD
+texture pack and working mods. A fork of [MegaMan64Recompiled](https://github.com/MegaMan64Recomp/MegaMan64Recompiled),
+the native PC port made with [N64: Recompiled](https://github.com/N64Recomp/N64Recomp).
 
-> You need your own copy of the game (US ROM). No game data is included in this repository.
+### [Download the latest release](https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/releases/latest)
 
-### An edition, not a mod
+**This repository and its releases do not contain the game. You need your own US Mega Man 64 ROM to play.**
 
-The changes are compiled into the game itself instead of shipping as a `.nrm` mod: they rely on the C++ runtime
-(controller handling, menus, options) and on hooks in the middle of game functions, which mods can't reach. To play
-like the base port, set **Options → General → Definitive Features** to **Off** (it switches live): the game's own camera
-and controls come back, while the graphics fixes and mod support stay.
+> **Beta.** Everything was tested piece by piece, but the game has not been played start to finish with it yet.
+> Expect bugs: see [Known issues](#known-issues) and [how to report one](#reporting-a-problem).
+
+## Table of contents
+
+- [System requirements](#system-requirements)
+- [How to install](#how-to-install)
+- [Features](#features)
+- [Controls](#controls)
+- [HD texture pack](#hd-texture-pack)
+- [FAQ](#faq)
+- [Known issues](#known-issues)
+- [Reporting a problem](#reporting-a-problem)
+- [Building](#building)
+- [Credits](#credits)
+
+## System requirements
+
+- Windows 10 or 11, 64-bit, with a CPU that supports SSE4.1.
+- A GPU with Direct3D 12 (Shader Model 6) or Vulkan 1.2. If the game crashes on startup, update your graphics driver
+  first.
+- The US Mega Man 64 ROM in `.z64` format (sha1 `f24fe0aff01aec018e2dd558ec4f076cf328129f`).
+
+## How to install
+
+1. From the [latest release](https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/releases/latest), download
+   the `-windows.zip` and, for HD textures, `mm64_hd_textures.rtz`.
+2. Extract the zip to a folder of its own.
+3. Run `MegaMan64Recompiled.exe` and select your ROM.
+4. HD textures: **drag `mm64_hd_textures.rtz` onto the game window** while you are still in the launcher (mods can't be
+   installed once the game has started), or use **Mods → Install Mods**, or copy the file into the `mods` folder. The
+   pack starts on.
+
+Coming from the original MegaMan64Recompiled? See [the FAQ](#i-already-play-the-original-port-what-happens-to-my-saves).
 
 ## Features
 
-- **Modern controls** for DualSense (monochrome PS5 style), DualShock (classic colored PlayStation style), Xbox and
-  keyboard/mouse: one job per button in gameplay and in menus, a button legend across all menus, title/save screens,
-  shops and dialogue boxes, and high-resolution prompts that switch live to the device in use.
-- **Free camera** in third person (kept out of walls) and a **first person** view with its own arms and buster;
-  switch with L3 + R3.
-- **Aiming**: over-the-shoulder aim, an always-visible crosshair in third person, shots that go where it points (also
-  while walking or strafing), a raised buster pose and a light aim assist that never moves the view by itself.
-- **Lock-on** in both views: picks what is under the crosshair, reaches past the buster's range, needs line of sight;
-  in first person the stick still corrects the aim around the target.
-- **Movement**: directional dodge, sprint with camera effects, smooth stick turning.
-- **Graphics**: 3x draw distance with remapped fog, sky at infinity, exact terrain placement (no cracks at high
-  resolution), texture filter option including point-sampled terrain, fixes for gaps that only show at high resolution.
-- **Interface**: distance-aware interaction prompts, a "continue" prompt in dialogue, black bars on 4:3 menus.
-- **Mods work**: the base port's mod menu looked for another game's mods (`sf64`), so nothing could be installed.
-  It now uses this game's id (`mm`): code mods (`.nrm`) and RT64 texture packs (`.rtz`) load from the `mods` folder
-  and can be toggled in the mods menu, texture packs even while playing. A `--autostart` flag skips the launcher.
+### An edition, not a mod
+The changes are built into the game instead of shipping as a `.nrm` mod, because they need the C++ runtime (controller
+handling, menus, options) and hooks in the middle of game functions. To play like the base port, set **Options →
+General → Definitive Features** to **Off** (it switches live): the game's own camera, controls and button icons come
+back, while the graphics fixes and mod support stay.
+
+### Modern controls
+- One job per button, for DualSense, DualShock, Xbox controllers and keyboard/mouse, all rebindable.
+- Button icons drawn like your controller (white PS5 style, classic colored PlayStation symbols, Xbox, keyboard), in
+  high resolution, switching as soon as you change device.
+- On-screen button hints on the pause and inventory menus, the title and save screens, shops, maps and dialogue boxes
+  (work in progress: not every screen has them yet).
+
+### Camera, aiming and lock-on
+- Free camera in third person, kept out of walls, and a first person view with its own arm and buster. Swap with
+  L3 + R3.
+- Over-the-shoulder aim with a crosshair; shots go where it points, also while walking or strafing, with a light aim
+  assist that never moves the view by itself.
+- Lock-on in both views aims at the parts of an enemy that take damage and can switch between them; it only picks
+  enemies on screen.
+
+### Movement
+- Dodge in the direction you push, sprint, smooth stick turning.
+- Dropped zenny and energy are pulled to Mega Man from further away.
+
+### Graphics and widescreen
+- 3x draw distance with remapped fog, the sky at infinity, exact terrain placement at high resolution (no cracks) and
+  a texture filter option, including point-sampled terrain.
+- Widescreen: the title, Load Data and pause screens fill the sides instead of showing black bars.
+- High frame rate and resolution options from the base port (Options → Graphics).
+
+### Mods
+The base port's mod menu looked for another game's mods, so nothing could be installed. Code mods (`.nrm`) and RT64
+texture packs (`.rtz`) now load and can be turned on or off in the Mods menu, texture packs even while playing.
 
 ## Controls
 
@@ -51,20 +101,68 @@ and controls come back, while the graphics fixes and mod support stay.
 | HD texture pack on/off (compare) | — | F8 |
 
 Shops and the dungeon map use the menu buttons too; on the dungeon map the stick moves the view like a camera.
-Xbox uses the same positions (A, B, X, Y, LB/RB, LT/RT). Everything can be rebound in the controls menu. New menu
-options: **Definitive Features** (on / off), **Modern Camera** (off / third / first person), field of view,
-**First Person Strafe**, **Fog** (off / subtle) and **Texture Filter** (three-point / bilinear / sharp ground).
+Xbox uses the same positions (A, B, X, Y, LB/RB, LT/RT). Everything can be rebound in the controls menu.
+
+Options added by this edition: **Definitive Features** (on / off), **Modern Camera** (off / third / first person),
+**Field of View**, **First Person Strafe**, **Fog** (off / subtle) and **Texture Filter** (three-point / bilinear /
+sharp ground).
+
+## HD texture pack
+
+`mm64_hd_textures.rtz` replaces the game's textures with versions upscaled 4x (8x inside the ship and in the old man's
+scene) using the [4x-Textures-GTAV-rgt-s-dither](https://openmodeldb.info/models/4x-Textures-GTAV-rgt-s-dither) model
+by Phips (CC-BY-4.0). The dialogue font and the title menu text are sharpened without AI, and the title background is
+extended to 16:9.
+
+- Turn it on or off in the **Mods** menu, or press **F8** while playing to compare (F8 flips the same switch, so the
+  choice is saved).
+- To update it, install the new `.rtz` the same way and confirm replacing the old one.
+
+## FAQ
+
+#### Where are my saves and settings?
+In `%LOCALAPPDATA%\MegaMan64Recompiled` (paste it in the Explorer address bar): saves in `saves`, settings in the
+`.json` files, mods in `mods`. In [portable mode](#can-i-keep-everything-in-the-game-folder) they are in the game's
+folder instead.
+
+#### How do I update without losing my save?
+Extract the new release over the old folder, or to a new one. Saves live in `%LOCALAPPDATA%\MegaMan64Recompiled`, not in
+the game folder, so they stay. In portable mode, copy the `saves` folder to the new copy first. Making a backup of
+`saves` before any update never hurts.
+
+#### Can I keep everything in the game folder?
+Yes: create an empty file named `portable.txt` next to `MegaMan64Recompiled.exe`. Saves, settings and mods then go in
+that folder. The game looks for the file in the folder it is started from, so a shortcut must have "Start in" set to
+the game folder.
+
+#### I already play the original port. What happens to my saves?
+Both use the same folder (`%LOCALAPPDATA%\MegaMan64Recompiled`), so your saves carry over, and so does your saved button
+layout. To get this edition's controls, open **Options → Controls** and reset to the defaults. Use portable mode to keep
+the two apart.
+
+#### Which ROM do I need?
+The US version, as `.z64` (sha1 above). No other version is supported.
+
+#### Can I play it like the original?
+Yes: **Options → General → Definitive Features: Off**. See [An edition, not a mod](#an-edition-not-a-mod).
+
+#### How do I install other mods?
+Same as the HD pack: drag the `.nrm` or `.rtz` onto the window in the launcher, use **Mods → Install Mods**, or copy it
+into the `mods` folder.
 
 ## Known issues
 
-Not yet played from a new save to the end, so expect more. Press F9 with `tools/re/rec.py` running to save a clip.
+Not yet played from a new save to the end, so expect more. This list is kept current: fixed items leave it (and go to
+the [CHANGELOG](CHANGELOG.md)), new ones are added.
 
 Controls and menus
-- Dodge: there is a short hitch before the hop (the game crouches first); the animation is always the side hop.
+- Dodge: the animation is always the side hop, and the start of the dodge may still feel off (being checked).
+- Yes/No choices in dialogue: not yet confirmed that the choice can always be changed, in both views; the button icon
+  can be missing in that box.
 - Some enemies can't be locked on.
 - Options menu with the modern camera on: the first Esc frees the mouse and the second opens the menu; the first click
   after opening it is sometimes ignored.
-- The menu button legend shows the default layout, not remapped buttons.
+- The on-screen button hints show the default layout, not remapped buttons.
 - No aim assist on the third person free aim (only while holding aim).
 
 Camera and view
@@ -81,65 +179,29 @@ Graphics
 - Automatic dungeon doors briefly show geometry during their transition, in both views.
 - Faint light lines can show on the ground in a few places (sub-pixel gaps between terrain pieces).
 - The sky moves in small steps at high frame rates (it is drawn as 2D rectangles that RT64 doesn't interpolate).
+- A thin blue line crosses the sky in the intro.
+- Some cutscenes have backgrounds made for 4:3 that don't cover a widescreen view (for example a red background).
+- Tutorial sea cutscene: the sea doesn't reach the horizon in every shot.
+- The shadow of a robot enemy is cut off.
+- HD pack: the HUD (LIFE, ZENNY, TIME), weapon titles and some menu text are still blurry.
 
 Other
 - The dungeon map only reveals walls Mega Man passes very close to.
 - Occasional short audio stutters.
+- A crash during an actor animation was seen once; please report it if it happens to you.
+
+## Reporting a problem
+
+Open an issue in the [Issues tab](https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/issues) and include:
+- the release version, your controller (or keyboard/mouse) and your GPU;
+- where it happens and the steps to make it happen again;
+- a screenshot or a short video;
+- whether it also happens with **Definitive Features: Off** or with the HD pack off (F8).
 
 ## Building
 
-Windows, with Visual Studio 2022 (Desktop C++, Clang, CMake tools) and **LLVM 18 or 19.1.3** for the MIPS patches:
-
-```bash
-git clone --recurse-submodules <this repository>
-```
-
-1. Put the decompressed US ROM in the repository root as `MegaMan64.us.rev1.z64`.
-2. Build [N64Recomp](https://github.com/N64Recomp/N64Recomp) and copy `N64Recomp.exe` and `RSPRecomp.exe` to the root
-   (or add `tools` to the stages below with `-N64Recomp <path to its checkout>`).
-3. Run:
-
-   ```bash
-   powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Stage recomp,game
-   ```
-
-`-Stage game` is enough after changes in `patches/` or `src/`; changes to `us.rev1.toml` need `recomp,game`.
-More detail, and Linux, in [BUILDING.md](BUILDING.md). The optional [Quick Continue](mods/quick-continue) mod (boots
-straight into your save) builds with `mods/build.ps1 -ModTool <RecompModTool.exe>`.
-
-## How the project is organized
-
-| Path | Contents |
-|---|---|
-| `patches/` | C compiled to MIPS that replaces game functions (`RECOMP_PATCH`): camera, aim and input in `mouse_camera.c`, sprint in `sprint.c`, frame building in `gfx_patches.c`, terrain in `terrain_seams.c` |
-| `us.rev1.toml` | Recompiler config: hooks that run C++ at given game addresses, instruction replacements |
-| `src/` | C++ runtime: input and bindings, config, menus, and the `recomp_*` functions the patches call |
-| `assets/` | Menu documents (RmlUi) |
-| `mods/` | Optional `.nrm` mods |
-| `tools/` | Windows build script and the live debugging toolkit (`tools/re/`) |
-
-Ways a change reaches the game, from least to most invasive: a **mod hook** (`RECOMP_HOOK`, coexists with other mods),
-a **toml hook** (C++ before an instruction), a **patch** (whole function). C++ functions are exposed to patches in four
-places: an address in `patches/syms.ld`, the `extern "C"` function, `REGISTER_FUNC` in `src/main/main.cpp` and
-`DECLARE_FUNC` in the patch header.
-
-Game conventions: 12-bit angles (`0x1000` = 360°), **+Y points down**, positive pitch looks down, game logic at 30 Hz
-with RT64 interpolating to the display rate.
-
-## Development workflow
-
-- **Tune live.** Tunables are globals (`gFocusRange`, `gAimFriction`, `gDbgForceMode`...) that
-  `tools/re/poke.py NAME VALUE` writes into the running game. Build once, then A/B with the game open.
-- **Measure.** `tools/re/` reads RAM through `patches/patches.map`: `peek.py`, simulated input (`btnscan.py`,
-  `gDbgPadOn`), screenshots (`fastshot.py`), per-frame traces, and `rec.py`, which saves the last ~15 s of video and
-  state when you press F9. Run them from `tools/re/` with Python 3 and Pillow.
-- **Reinstall before writing.** After a rebuild the map already describes the new build.
-- **Comments say why**, including how each value was measured.
-
-## Contributing
-
-Smallest change that solves the problem, one effect at a time behind a live switch; prefer hooks over patches; never
-rename the decompilation's symbols; no game data in the repository.
+See [BUILDING.md](BUILDING.md): Windows with Visual Studio 2022 and LLVM 18 or 19.1.3, plus how the project is
+organized and the development tools.
 
 ## Credits
 
@@ -153,7 +215,9 @@ rename the decompilation's symbols; no game data in the repository.
 - [N64Recomp](https://github.com/N64Recomp/N64Recomp) and [N64ModernRuntime](https://github.com/N64Recomp/N64ModernRuntime)
   by Wiseguy, [RT64](https://github.com/rt64/rt64), [RmlUi](https://github.com/mikke89/RmlUi),
   [lunasvg](https://github.com/sammycage/lunasvg) and [FreeType](https://freetype.org/).
-- Fork changes by akuz.
+- HD textures upscaled with [4x-Textures-GTAV-rgt-s-dither](https://openmodeldb.info/models/4x-Textures-GTAV-rgt-s-dither)
+  by Phips (CC-BY-4.0).
+- Fork changes by akuz, developed with Claude (Anthropic).
 
 Licensed under the [GNU GPL v3](LICENSE), like the original. Mega Man is a trademark of Capcom; this project is not
 affiliated with Capcom.

@@ -78,3 +78,37 @@ powershell -ExecutionPolicy Bypass -File mods/build.ps1 -Mod quick-continue -Mod
 
 `RecompModTool` is built with N64Recomp. Copy the resulting `.nrm` from `mods/quick-continue/build/` into the game's
 `mods/` folder and enable it in the mods menu.
+
+## How the project is organized
+
+| Path | Contents |
+|---|---|
+| `patches/` | C compiled to MIPS that replaces game functions (`RECOMP_PATCH`): camera, aim and input in `mouse_camera.c`, sprint in `sprint.c`, frame building in `gfx_patches.c`, terrain in `terrain_seams.c` |
+| `us.rev1.toml` | Recompiler config: hooks that run C++ at given game addresses, instruction replacements |
+| `src/` | C++ runtime: input and bindings, config, menus, and the `recomp_*` functions the patches call |
+| `assets/` | Menu documents (RmlUi) |
+| `mods/` | Optional `.nrm` mods |
+| `tools/` | Windows build script and the live debugging toolkit (`tools/re/`) |
+
+Ways a change reaches the game, from least to most invasive: a **mod hook** (`RECOMP_HOOK`, coexists with other mods),
+a **toml hook** (C++ before an instruction), a **patch** (whole function). C++ functions are exposed to patches in four
+places: an address in `patches/syms.ld`, the `extern "C"` function, `REGISTER_FUNC` in `src/main/main.cpp` and
+`DECLARE_FUNC` in the patch header.
+
+Game conventions: 12-bit angles (`0x1000` = 360°), **+Y points down**, positive pitch looks down, game logic at 30 Hz
+with RT64 interpolating to the display rate.
+
+## Development workflow
+
+- **Tune live.** Tunables are globals (`gFocusRange`, `gAimFriction`, `gDbgForceMode`...) that
+  `tools/re/poke.py NAME VALUE` writes into the running game. Build once, then A/B with the game open.
+- **Measure.** `tools/re/` reads RAM through `patches/patches.map`: `peek.py`, simulated input (`btnscan.py`,
+  `gDbgPadOn`), screenshots (`fastshot.py`), per-frame traces, and `rec.py`, which saves the last ~15 s of video and
+  state when you press F9. Run them from `tools/re/` with Python 3 and Pillow.
+- **Reinstall before writing.** After a rebuild the map already describes the new build.
+- **Comments say why**, including how each value was measured.
+
+## Contributing code
+
+Smallest change that solves the problem, one effect at a time behind a live switch; prefer hooks over patches; never
+rename the decompilation's symbols; no game data in the repository.
