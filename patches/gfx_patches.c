@@ -3,6 +3,7 @@
 #include "tag_helper.h"
 #include "gfx_patches.h"
 #include "mouse_camera.h"
+#include "graphics.h"
 
 bool skip_all_interpolation = FALSE;
 bool skip_terrain_interpolation = FALSE;
@@ -113,12 +114,111 @@ extern void *D_80134FC0_1103C0;
 extern GfxContext *D_8019A6A4_175AA4;
 extern Gfx *D_801A90F0_1844F0;
 
-// Menu screens (title, Load Data: loaded scene 1) keep their 2D background at 4:3, but their 3D characters are drawn
-// across the whole widescreen frame and showed up on the black side bars. Black bars are drawn over both sides last.
+// Menu screens (title, Load Data) keep their 2D background at 4:3, but their 3D characters are drawn across the whole
+// widescreen frame. gMenuScissor 2 fills the sides: the background quads stretch to the window (menu_fill_*), 1 covers
+// the sides with black bars drawn last, 0 leaves them as the game draws them.
 extern u8 D_801BC380_197780[]; // +0xD0: loaded scene (u16)
-s32 gMenuScissor = 1; // live switch (tools/re/poke.py)
+s32 gMenuScissor = 2; // live switch (tools/re/poke.py)
 static bool menu_scene(void) {
-    return gMenuScissor && *(u16*)&D_801BC380_197780[0xD0] == 1;
+    // Loaded scene 1 = title / Load Data after boot. After a soft reset (Start+Triangle) the title runs with the last
+    // area still loaded, but then the title substate (0x801A5448) is non-zero; it is 0 in gameplay.
+    return gMenuScissor && (*(u16*)&D_801BC380_197780[0xD0] == 1 || *(volatile s8*)0x801A5448 != 0);
+}
+
+// UI quads (copy of the element: vertex i has its x, y at +8 + 8i) of the title background: 0x2C textured quads
+// (func_8002D370, hooked in us.rev1.toml) and 0x38 shaded bands (func_8002ED90, a RECOMP_PATCH in ui_patches.c). Only quads touching the 4:3 left or right edge are the
+// background; the logo and the menu text never do.
+static s32 sMenuFill = 0;
+static bool menu_fill_edge_quad(u8* elem) {
+    s32 i;
+    if (!menu_scene() || gMenuScissor != 2) {
+        return FALSE;
+    }
+    for (i = 0; i < 4; i++) {
+        s16 x = *(s16*)(elem + 8 + 8 * i);
+        if (x == 0 || x == SCREEN_WIDTH) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+// Textured background: stretched to the window width and taller by the same factor from the top, so the picture
+// keeps its proportions (its bottom goes under the bands below it).
+void menu_fill_quad(u8* elem) {
+    f32 k = recomp_get_target_aspect_ratio(4.0f / 3.0f) / (4.0f / 3.0f);
+    s32 i;
+    sMenuFill = menu_fill_edge_quad(elem) && k > 1.0f;
+    if (!sMenuFill) {
+        return;
+    }
+    for (i = 0; i < 4; i++) {
+        s16* y = (s16*)(elem + 10 + 8 * i);
+        *y = (s16)(*y * k);
+    }
+    gEXSetRectAspect(D_801A90F0_1844F0++, G_EX_ASPECT_STRETCH);
+}
+
+// Full width shaded bands (fade to black, green floor): triangles outside the 4:3 viewport are clipped, so after the
+// band its two side strips are drawn as one pixel tall rectangles with the band's colour at that height
+// (vertex i colour at +4 + 8i: 0/1 top, 2/3 bottom).
+static s16 sBandTop, sBandBottom;
+static u8 sBandColor[2][3];
+void menu_fill_band(u8* elem) {
+    s32 c;
+    sMenuFill = 0;
+    if (!menu_fill_edge_quad(elem)) {
+        return;
+    }
+    sBandTop = *(s16*)(elem + 10);
+    sBandBottom = *(s16*)(elem + 0x1A);
+    for (c = 0; c < 3; c++) {
+        sBandColor[0][c] = elem[4 + c];
+        sBandColor[1][c] = elem[0x14 + c];
+    }
+    sMenuFill = sBandBottom > sBandTop ? 2 : 0;
+}
+
+// The side rectangles overlap the band by one pixel: the band's own right edge left a dark one pixel seam.
+static void menu_fill_band_sides(void) {
+    s32 rows = sBandBottom - sBandTop;
+    s32 i, c;
+    gEXPushScissor(D_801A90F0_1844F0++);
+    gEXPushOtherMode(D_801A90F0_1844F0++);
+    gEXPushCombineMode(D_801A90F0_1844F0++);
+    gEXPushPrimColor(D_801A90F0_1844F0++);
+    gEXSetScissor(D_801A90F0_1844F0++, G_SC_NON_INTERLACE, G_EX_ORIGIN_LEFT, G_EX_ORIGIN_RIGHT, 0, 0, 0, SCREEN_HEIGHT);
+    gDPPipeSync(D_801A90F0_1844F0++);
+    gDPSetCycleType(D_801A90F0_1844F0++, G_CYC_1CYCLE);
+    gDPSetRenderMode(D_801A90F0_1844F0++, G_RM_OPA_SURF, G_RM_OPA_SURF2);
+    gDPSetCombineMode(D_801A90F0_1844F0++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    for (i = 0; i < rows; i++) {
+        u8 rgb[3];
+        s32 y = (sBandTop + i) * 4;
+        for (c = 0; c < 3; c++) {
+            rgb[c] = (u8)(sBandColor[0][c] + (sBandColor[1][c] - sBandColor[0][c]) * (2 * i + 1) / (2 * rows));
+        }
+        gDPPipeSync(D_801A90F0_1844F0++);
+        gDPSetPrimColor(D_801A90F0_1844F0++, 0, 0, rgb[0], rgb[1], rgb[2], 255);
+        gEXTextureRectangle(D_801A90F0_1844F0++, G_EX_ORIGIN_LEFT, G_EX_ORIGIN_NONE, -16 * 4, y, 1 * 4, y + 4, 0, 0, 0,
+                            1 << 10, 1 << 10);
+        gEXTextureRectangle(D_801A90F0_1844F0++, G_EX_ORIGIN_NONE, G_EX_ORIGIN_RIGHT, (SCREEN_WIDTH - 1) * 4, y, 16 * 4, y + 4,
+                            0, 0, 0, 1 << 10, 1 << 10);
+    }
+    gDPPipeSync(D_801A90F0_1844F0++);
+    gEXPopPrimColor(D_801A90F0_1844F0++);
+    gEXPopCombineMode(D_801A90F0_1844F0++);
+    gEXPopOtherMode(D_801A90F0_1844F0++);
+    gEXPopScissor(D_801A90F0_1844F0++);
+}
+
+void menu_fill_end(void) {
+    if (sMenuFill == 1) {
+        gEXSetRectAspect(D_801A90F0_1844F0++, G_EX_ASPECT_AUTO);
+    } else if (sMenuFill == 2) {
+        menu_fill_band_sides();
+    }
+    sMenuFill = 0;
 }
 
 // Model fixes (pieces found with RT64's draw call inspector): models that leave a crack at high resolution, fixed by
@@ -445,7 +545,7 @@ RECOMP_PATCH void func_800276EC_2AEC(s32 arg0) {
             gfxContextIndex += 1;
         } while (gfxContextIndex <= 0);
         model_fixes_update();
-        if (menu_scene()) {
+        if (menu_scene() && gMenuScissor == 1) {
             //@recomp Cover the widescreen side bars of the 4:3 menus with flat black.
             // The game's scissor is the 4:3 area, which would clip bars drawn outside it: open it to the whole screen.
             gEXPushScissor(D_801A90F0_1844F0++);

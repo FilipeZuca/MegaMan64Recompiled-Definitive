@@ -562,3 +562,27 @@ text = """
 		*ctx = savedCtx;
 	}
 """
+
+# Widescreen menus (gfx_patches.c, gMenuScissor 2): the title background quads fill the window. Each UI draw gets a copy
+# of its element in $a0; the hooks edit that copy before the game reads it.
+[[patches.hook]]
+func = "func_8002D370_8770"
+before_vram = 0x8002D370
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		menu_fill_quad(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""
+
+[[patches.hook]]
+func = "func_8002D370_8770"
+before_vram = 0x8002DFA0
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		menu_fill_end(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""

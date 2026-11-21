@@ -503,6 +503,8 @@ RECOMP_PATCH void func_80048C7C_2407C(void) {
 
 extern s8 D_801BC3E8_1977E8;
 void func_8002ED90_A190(UIElemQuad *);
+void menu_fill_band(u8 *elem);
+void menu_fill_end(void);
 //draw_colored_vert_rect
 RECOMP_PATCH void func_8002FA3C_AE3C(UIElemMonoQuad *arg0) {
     UIElemQuad uiQuad;
@@ -577,6 +579,9 @@ RECOMP_PATCH void func_8002ED90_A190(UIElemQuad *quad) {
     s32 uVar18;
     //@recomp
     Vtx *verts;
+
+    //@recomp Widescreen menus: remember a full width band to fill the sides after it (gfx_patches.c).
+    menu_fill_band((u8 *) quad);
 
     type = 0;
     if ((D_800A8848_83C48 == 1) || (D_800A8848_83C48 == 3) ||
@@ -887,6 +892,7 @@ RECOMP_PATCH void func_8002ED90_A190(UIElemQuad *quad) {
             break;
     }
 
+    menu_fill_end(); //@recomp
     D_800A8848_83C48 = 0;
 }
 
