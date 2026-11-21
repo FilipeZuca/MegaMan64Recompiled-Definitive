@@ -129,9 +129,13 @@ static bool menu_scene(void) {
 // (func_8002D370, hooked in us.rev1.toml) and 0x38 shaded bands (func_8002ED90, a RECOMP_PATCH in ui_patches.c). Only quads touching the 4:3 left or right edge are the
 // background; the logo and the menu text never do.
 static s32 sMenuFill = 0;
+// The title background was stretched this frame / last frame. Cutscenes can pass menu_scene() (title substate left
+// non-zero) and draw full screen fades as bands; only the title's bands get side strips.
+static s32 sMenuBgSeen = 0, sMenuBgLast = 0;
 static bool menu_fill_edge_quad(u8* elem) {
     s32 i;
-    if (!menu_scene() || gMenuScissor != 2) {
+    // Pause menu (0x801D90C0 != 0) too: its tiled background passed menu_scene() only in some frames and flickered.
+    if (gMenuScissor != 2 || !(menu_scene() || *(volatile u32*)0x801D90C0 != 0)) {
         return FALSE;
     }
     for (i = 0; i < 4; i++) {
@@ -149,6 +153,7 @@ void menu_fill_quad(u8* elem) {
     f32 k = recomp_get_target_aspect_ratio(4.0f / 3.0f) / (4.0f / 3.0f);
     s32 i;
     sMenuFill = menu_fill_edge_quad(elem) && k > 1.0f;
+    sMenuBgSeen |= sMenuFill;
     if (!sMenuFill) {
         return;
     }
@@ -167,7 +172,7 @@ static u8 sBandColor[2][3];
 void menu_fill_band(u8* elem) {
     s32 c;
     sMenuFill = 0;
-    if (!menu_fill_edge_quad(elem)) {
+    if (!(sMenuBgSeen || sMenuBgLast) || !menu_fill_edge_quad(elem)) {
         return;
     }
     sBandTop = *(s16*)(elem + 10);
@@ -545,6 +550,8 @@ RECOMP_PATCH void func_800276EC_2AEC(s32 arg0) {
             gfxContextIndex += 1;
         } while (gfxContextIndex <= 0);
         model_fixes_update();
+        sMenuBgLast = sMenuBgSeen;
+        sMenuBgSeen = 0;
         if (menu_scene() && gMenuScissor == 1) {
             //@recomp Cover the widescreen side bars of the 4:3 menus with flat black.
             // The game's scissor is the 4:3 area, which would clip bars drawn outside it: open it to the whole screen.
