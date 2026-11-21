@@ -197,6 +197,10 @@ static float sAimBlend = 0.0f;
 float gFreeAimRaise = 0.16f;   // live (float bits): crosshair height above the center, fraction of half the screen
 #define FIRE_FACE_FRAMES 20
 static float sProjYScale = 0.0f;     // last projection's vertical scale: screen fraction per unit of tan(angle)
+static float sProjXScale = 0.0f;     // same, horizontal
+// The gameplay camera's last view matrix: D_801D4760 also gets the sky's and cutscenes' views later in the frame.
+static PsxMatrix sGameplayView;
+static bool sGameplayViewValid = FALSE;
 static float sCrosshairRaise = 0.0f; // this frame's crosshair height above the center, fraction of half the screen
 static s32 sFireFaceFrames = 0;
 s32 gDbgForceMode = -1; // debug (poke.py): 1 third person, 2 first person, -1 the setting
@@ -208,13 +212,15 @@ s32 gDbgForceMode = -1; // debug (poke.py): 1 third person, 2 first person, -1 t
 static u8* sFocusTarget = NULL;
 #define FOCUS_PICK_ANGLE 0x300    // Only enemies within about 67 degrees of where the camera looks.
 #define FOCUS_SWITCH_STICK 35.0f  // Yaw change per frame (12 per stick count, ~68 at full tilt) that counts as a flick.
+#define FOCUS_SWITCH_STICK_PITCH (FOCUS_SWITCH_STICK * 8.0f / 12.0f) // same stick push (pitch is 8 per count)
 static s32 sFocusSwitchCooldown = 0;
 #define FOCUS_PITCH_TURN 0.15f    // Fraction of the remaining pitch the camera tilts per frame toward the target.
 // Lock-on reach is the buster's: the farthest any of Mega Man's shots has flown (aim_player_shots), which grows with
 // the Range upgrades. 1836 measured with the test save (shot flight logged per frame). A locked target is kept a little further.
 static s32 sShotRange = 1800;
 // Lock-on reaches further than the buster (asked for both views); the buster's reach wins once upgrades pass it.
-s32 gFocusRange = 3600; // live (poke.py)
+// 7200 since 2026-11-20 (asked: much further, but only enemies on screen and in sight, see focus_on_screen).
+s32 gFocusRange = 7200; // live (poke.py)
 static s32 focus_reach(void) {
     return sShotRange > gFocusRange ? sShotRange : gFocusRange;
 }
@@ -227,7 +233,7 @@ static s32 focus_reach(void) {
 // to a fixed height above the origin for actors outside the enemy list or without joints.
 #define ACTOR_JOINTS_OFFSET 0x180
 #define ACTOR_JOINTS_MAX 12
-static s32 actor_center_y(u8* actor, s32 fallbackHeight) {
+static s32 actor_joint_center_y(u8* actor, s32 fallbackHeight) {
     s32 x = *(s16*)(actor + 0x14), y = *(s16*)(actor + 0x16), z = *(s16*)(actor + 0x18);
     s32 sum = 0, count = 0, j;
     if ((u32)actor < 0x801FFBE0 || (u32)actor >= 0x801FFBE0 + 18 * 0x3C8) {
@@ -252,6 +258,90 @@ static s32 actor_center_y(u8* actor, s32 fallbackHeight) {
     return sum / count;
 }
 
+// The game's collision spheres for the frame (0x801AD878, count at 0x801FEE34): s16 x, y, z; u16 radius / 4 in bits
+// 0-8, 0x600 = capsule (the next entry is its other end), type in bits 13-15; u32 owner handle << 24 | pointer.
+// Each actor registers them in its update; func_800521A8 tests them in pairs and resets the count, so a us.rev1.toml
+// hook copies them just before (the last finished frame).
+typedef struct {
+    s16 pos[3];
+    u16 flags;
+    u32 owner;
+} CollisionSphere;
+#define COLLISION_MAX 64
+static CollisionSphere sCollision[COLLISION_MAX];
+static s32 sCollisionCount = 0;
+
+void collision_snapshot(void) {
+    CollisionSphere* table = (CollisionSphere*)0x801AD878;
+    s32 count = *(volatile s32*)0x801FEE34;
+    s32 i;
+    if (count > COLLISION_MAX) {
+        count = COLLISION_MAX;
+    }
+    for (i = 0; i < count; i++) {
+        sCollision[i] = table[i];
+    }
+    sCollisionCount = count;
+}
+
+// Lock-on points of an actor: its spheres of the types Mega Man's shot hits (the mask of type 2 at 0x800AE492: 1, 4,
+// 7), skipping owners flagged 0x80 at +4, like the game's own lock-on (func_80053550). Capsules count by their middle.
+#define FOCUS_PARTS_MAX 8
+typedef struct {
+    s32 pos[3];
+    s32 radius;
+} FocusPart;
+static s32 actor_focus_parts(u8* actor, FocusPart* parts, s32* largest) {
+    u8 mask = *(volatile u8*)0x800AE492;
+    s32 count = 0, i;
+    *largest = 0;
+    for (i = 0; i < sCollisionCount && count < FOCUS_PARTS_MAX; i++) {
+        CollisionSphere* s = &sCollision[i];
+        bool capsule = (s->flags & 0x600) != 0 && i + 1 < sCollisionCount;
+        s32 k;
+        if ((s->owner >> 24) != actor[1] || ((mask << (s->flags >> 13)) & 0x80) == 0 ||
+            *(u32*)(((s->owner & 0x7FFFFF) | 0x80000000u) + 4) & 0x80) {
+            i += capsule;
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            parts[count].pos[k] = capsule ? (s->pos[k] + s[1].pos[k]) / 2 : s->pos[k];
+        }
+        parts[count].radius = (s->flags & 0x1FF) * 4;
+        if (parts[count].radius > parts[*largest].radius) {
+            *largest = count;
+        }
+        count++;
+        i += capsule;
+    }
+    return count;
+}
+
+// Where to aim at an actor: the locked part of the focus target, otherwise its biggest hittable sphere (the body);
+// actors without spheres (or outside the snapshot) use the joints or a fixed height above the origin.
+static s32 sFocusPart = -1; // index into the focus target's parts, -1 = the biggest
+static void focus_point(u8* actor, s32 fallbackHeight, s32* out) {
+    FocusPart parts[FOCUS_PARTS_MAX];
+    s32 largest;
+    s32 count = actor_focus_parts(actor, parts, &largest);
+    if (count > 0) {
+        s32 p = actor == sFocusTarget && sFocusPart >= 0 && sFocusPart < count ? sFocusPart : largest;
+        out[0] = parts[p].pos[0];
+        out[1] = parts[p].pos[1];
+        out[2] = parts[p].pos[2];
+        return;
+    }
+    out[0] = *(s16*)(actor + 0x14);
+    out[1] = actor_joint_center_y(actor, fallbackHeight);
+    out[2] = *(s16*)(actor + 0x18);
+}
+
+static s32 actor_center_y(u8* actor, s32 fallbackHeight) {
+    s32 point[3];
+    focus_point(actor, fallbackHeight, point);
+    return point[1];
+}
+
 static s32 wrap_angle(s32 angle);
 
 // side: 0 picks the enemy nearest the view center; +1/-1 picks the nearest one on that side of the current target.
@@ -260,11 +350,11 @@ static u8* focus_pick_side(u8* player, s32 cameraYaw, s32 side);
 s32 func_8003F780_1AB80(s16* a, s16* b, void* out, s32 mask);
 #define FOCUS_SIGHT_STEP 24 // point tests, so walls thinner than this could be missed
 
-// True when no level collision lies between Mega Man's chest and the actor's, so enemies in other rooms are ignored.
-static bool focus_line_clear(u8* player, u8* actor) {
+// True when no level collision lies between Mega Man's chest and the point, so enemies in other rooms are ignored.
+static bool focus_line_clear(u8* player, s32* point3) {
     s32 x0 = PLAYER_POS_X(player), y0 = PLAYER_POS_Y(player) - FOCUS_TARGET_HEIGHT, z0 = PLAYER_POS_Z(player);
-    s32 dx = *(s16*)(actor + 0x14) - x0, dy = actor_center_y(actor, FOCUS_TARGET_HEIGHT) - y0;
-    s32 dz = *(s16*)(actor + 0x18) - z0;
+    s32 dx = point3[0] - x0, dy = point3[1] - y0;
+    s32 dz = point3[2] - z0;
     s32 length = func_80032424_D824(dx * dx + dz * dz);
     s32 t;
     s16 point[4]; // The collision test reads 8 bytes per point.
@@ -281,11 +371,41 @@ static bool focus_line_clear(u8* player, u8* actor) {
     return TRUE;
 }
 
+// True when the point is inside the last gameplay frame's view (a little in from the edges), so the lock-on only takes
+// what the player can see.
+#define FOCUS_SCREEN_MARGIN 0.9f
+static bool focus_on_screen(s32* point3) {
+    PsxMatrix* view = &sGameplayView;
+    s32 shift = D_80210B61_1EBF61;
+    float wx, wy, wz, fx, fy, fz;
+    if (!sGameplayViewValid || sProjXScale <= 0.0f || sProjYScale <= 0.0f) {
+        return TRUE;
+    }
+    wx = (float)(s32)((u32)point3[0] << shift);
+    wy = (float)(s32)((u32)point3[1] << shift);
+    wz = (float)(s32)((u32)point3[2] << shift);
+    fx = (view->m[0][0] * wx + view->m[0][1] * wy + view->m[0][2] * wz) / 4096.0f + view->t[0];
+    fy = (view->m[1][0] * wx + view->m[1][1] * wy + view->m[1][2] * wz) / 4096.0f + view->t[1];
+    fz = (view->m[2][0] * wx + view->m[2][1] * wy + view->m[2][2] * wz) / 4096.0f + view->t[2];
+    if (fz < 64.0f) {
+        return FALSE;
+    }
+    fx *= sProjXScale / fz;
+    fy *= sProjYScale / fz;
+    return fx < FOCUS_SCREEN_MARGIN && fx > -FOCUS_SCREEN_MARGIN && fy < FOCUS_SCREEN_MARGIN && fy > -FOCUS_SCREEN_MARGIN;
+}
+
+// Shots home toward what Mega Man faces (no screen test); the lock-on uses focus_pick_side with onScreen.
+static u8* focus_pick_side_ex(u8* player, s32 cameraYaw, s32 side, bool onScreen);
 static u8* focus_pick(u8* player, s32 cameraYaw) {
-    return focus_pick_side(player, cameraYaw, 0);
+    return focus_pick_side_ex(player, cameraYaw, 0, FALSE);
 }
 
 static u8* focus_pick_side(u8* player, s32 cameraYaw, s32 side) {
+    return focus_pick_side_ex(player, cameraYaw, side, TRUE);
+}
+
+static u8* focus_pick_side_ex(u8* player, s32 cameraYaw, s32 side, bool onScreen) {
     u8* best = NULL;
     s32 bestScore = 0x7FFFFFFF;
     u32 l, i;
@@ -319,8 +439,15 @@ static u8* focus_pick_side(u8* player, s32 cameraYaw, s32 side) {
             if (angle < 0) {
                 angle = -angle;
             }
-            if ((side == 0 && angle > FOCUS_PICK_ANGLE) || !focus_line_clear(player, actor)) {
+            if (side == 0 && angle > FOCUS_PICK_ANGLE) {
                 continue;
+            }
+            {
+                s32 point[3];
+                focus_point(actor, FOCUS_TARGET_HEIGHT, point);
+                if ((onScreen && !focus_on_screen(point)) || !focus_line_clear(player, point)) {
+                    continue;
+                }
             }
             // Prefer what's in the middle of the view, then what's close. Distance weighs as much as ~40 degrees per
             // 1000 units, so an enemy in front of Mega Man beats one far behind it near the screen center.
@@ -928,10 +1055,12 @@ static void compute_aim_point(Vec3i* target, s32 distance, s32 yaw, s32 pitch, s
 // the exact center), within the buster's reach and in sight. Same filter as focus_pick_side.
 #define FOCUS_RAY_RADIUS 160.0f
 #define FOCUS_RAY_SLOPE 0.12f // Far away the radius grows with distance (~7 degrees), or far enemies are hard to pick.
-static u8* focus_pick_ray(u8* player) {
+// Each hittable part of an enemy is a candidate; *part gets the one picked (-1 = the biggest).
+static u8* focus_pick_ray(u8* player, s32* part) {
     u8* best = NULL;
     float bestD2 = 1.0f; // Squared distance from the line over the squared radius.
     u32 l, i;
+    *part = -1;
     if (!sAimRayValid) {
         return NULL;
     }
@@ -941,8 +1070,8 @@ static u8* focus_pick_ray(u8* player) {
         u32 count = l == 0 ? 18 : 4;
         for (i = 0; i < count; i++) {
             u8* actor = base + i * size;
-            s32 hx, hz;
-            float ex, ey, ez, te, px, py, pz, d2, radius;
+            FocusPart parts[FOCUS_PARTS_MAX];
+            s32 hx, hz, largest, count, p;
             if ((actor[0] & actor[6] & 2) == 0 || (l == 0 && *(u32*)(actor + 0x10) != 0)) {
                 continue;
             }
@@ -951,21 +1080,30 @@ static u8* focus_pick_ray(u8* player) {
             if (hx * hx + hz * hz >= focus_reach() * focus_reach()) {
                 continue;
             }
-            ex = *(s16*)(actor + 0x14) - sAimRayCam[0];
-            ey = actor_center_y(actor, FOCUS_TARGET_HEIGHT) - sAimRayCam[1];
-            ez = *(s16*)(actor + 0x18) - sAimRayCam[2];
-            te = ex * sAimRayDir[0] + ey * sAimRayDir[1] + ez * sAimRayDir[2];
-            if (te <= 0.0f) {
-                continue;
+            count = actor_focus_parts(actor, parts, &largest);
+            if (count == 0) { // no spheres this frame: one point, as before
+                focus_point(actor, FOCUS_TARGET_HEIGHT, parts[0].pos);
+                count = 1;
             }
-            px = ex - te * sAimRayDir[0];
-            py = ey - te * sAimRayDir[1];
-            pz = ez - te * sAimRayDir[2];
-            radius = te * FOCUS_RAY_SLOPE > FOCUS_RAY_RADIUS ? te * FOCUS_RAY_SLOPE : FOCUS_RAY_RADIUS;
-            d2 = (px * px + py * py + pz * pz) / (radius * radius);
-            if (d2 < bestD2 && focus_line_clear(player, actor)) {
-                bestD2 = d2;
-                best = actor;
+            for (p = 0; p < count; p++) {
+                float ex = parts[p].pos[0] - sAimRayCam[0];
+                float ey = parts[p].pos[1] - sAimRayCam[1];
+                float ez = parts[p].pos[2] - sAimRayCam[2];
+                float te = ex * sAimRayDir[0] + ey * sAimRayDir[1] + ez * sAimRayDir[2];
+                float px, py, pz, d2, radius;
+                if (te <= 0.0f) {
+                    continue;
+                }
+                px = ex - te * sAimRayDir[0];
+                py = ey - te * sAimRayDir[1];
+                pz = ez - te * sAimRayDir[2];
+                radius = te * FOCUS_RAY_SLOPE > FOCUS_RAY_RADIUS ? te * FOCUS_RAY_SLOPE : FOCUS_RAY_RADIUS;
+                d2 = (px * px + py * py + pz * pz) / (radius * radius);
+                if (d2 < bestD2 && focus_on_screen(parts[p].pos) && focus_line_clear(player, parts[p].pos)) {
+                    bestD2 = d2;
+                    best = actor;
+                    *part = count > 1 ? p : -1;
+                }
             }
         }
     }
@@ -986,32 +1124,88 @@ static void focus_handle_presses(u8* player, s32 cameraYaw) {
         if (sFocusTarget != NULL) {
             sFocusTarget = NULL;
         } else {
-            sFocusTarget = focus_pick_ray(player);
+            s32 part;
+            sFocusTarget = focus_pick_ray(player, &part);
+            sFocusPart = part;
             if (sFocusTarget == NULL) {
-                sFocusTarget = focus_pick(player, cameraYaw);
+                sFocusTarget = focus_pick_side(player, cameraYaw, 0);
             }
         }
     }
     if (!focus_target_valid(player)) {
         sFocusTarget = NULL;
     }
+    if (sFocusTarget == NULL) {
+        sFocusPart = -1;
+    }
 }
 
-// A right stick flick while locked switches to the nearest enemy on that side; returns the yaw to the target.
-static s32 focus_flick(u8* player, float yawChange) {
+// Moves the lock to the target's nearest other part on the flicked side (horizontal: by yaw from Mega Man; vertical:
+// by height, +dir = lower, since positive pitch looks down and +Y is down). FALSE if there is none that way.
+#define FOCUS_PART_MIN_ANGLE 0x10 // ~1.4 degrees: parts closer in yaw than this count as stacked, not to the side
+#define FOCUS_PART_MIN_HEIGHT 16
+static bool focus_switch_part(u8* player, s32 dir, bool vertical) {
+    FocusPart parts[FOCUS_PARTS_MAX];
+    s32 largest, count = actor_focus_parts(sFocusTarget, parts, &largest);
+    s32 current = sFocusPart >= 0 && sFocusPart < count ? sFocusPart : largest;
+    s32 best = -1, bestGap = 0x7FFFFFFF, p, curYaw;
+    if (count < 2) {
+        return FALSE;
+    }
+    curYaw = func_80032664_DA64(parts[current].pos[0] - PLAYER_POS_X(player), parts[current].pos[2] - PLAYER_POS_Z(player));
+    for (p = 0; p < count; p++) {
+        s32 gap;
+        if (p == current) {
+            continue;
+        }
+        if (vertical) {
+            gap = (parts[p].pos[1] - parts[current].pos[1]) * dir;
+            if (gap < FOCUS_PART_MIN_HEIGHT) {
+                continue;
+            }
+        } else {
+            gap = wrap_angle(func_80032664_DA64(parts[p].pos[0] - PLAYER_POS_X(player),
+                                                parts[p].pos[2] - PLAYER_POS_Z(player)) - curYaw) * dir;
+            if (gap < FOCUS_PART_MIN_ANGLE || !focus_on_screen(parts[p].pos)) {
+                continue;
+            }
+        }
+        if (gap < bestGap) {
+            bestGap = gap;
+            best = p;
+        }
+    }
+    if (best < 0) {
+        return FALSE;
+    }
+    sFocusPart = best;
+    return TRUE;
+}
+
+// A right stick flick while locked moves to the target's next part that way, or else (sideways) to the nearest enemy
+// on that side; returns the yaw to the locked point.
+static s32 focus_flick(u8* player, float yawChange, float pitchChange) {
+    s32 point[3];
     if (sFocusSwitchCooldown > 0) {
         sFocusSwitchCooldown--;
     } else if (yawChange > FOCUS_SWITCH_STICK || yawChange < -FOCUS_SWITCH_STICK) {
-        u8* next = focus_pick_side(player, func_80032664_DA64(*(s16*)(sFocusTarget + 0x14) - PLAYER_POS_X(player),
-                                                              *(s16*)(sFocusTarget + 0x18) - PLAYER_POS_Z(player)),
-                                   yawChange > 0.0f ? 1 : -1);
-        if (next != NULL) {
-            sFocusTarget = next;
+        s32 dir = yawChange > 0.0f ? 1 : -1;
+        if (!focus_switch_part(player, dir, FALSE)) {
+            u8* next = focus_pick_side(player, func_80032664_DA64(*(s16*)(sFocusTarget + 0x14) - PLAYER_POS_X(player),
+                                                                  *(s16*)(sFocusTarget + 0x18) - PLAYER_POS_Z(player)),
+                                       dir);
+            if (next != NULL) {
+                sFocusTarget = next;
+                sFocusPart = -1;
+            }
         }
         sFocusSwitchCooldown = 12;
+    } else if (pitchChange > FOCUS_SWITCH_STICK_PITCH || pitchChange < -FOCUS_SWITCH_STICK_PITCH) {
+        focus_switch_part(player, pitchChange > 0.0f ? 1 : -1, TRUE);
+        sFocusSwitchCooldown = 12;
     }
-    return func_80032664_DA64(*(s16*)(sFocusTarget + 0x14) - PLAYER_POS_X(player),
-                              *(s16*)(sFocusTarget + 0x18) - PLAYER_POS_Z(player));
+    focus_point(sFocusTarget, FOCUS_TARGET_HEIGHT, point);
+    return func_80032664_DA64(point[0] - PLAYER_POS_X(player), point[2] - PLAYER_POS_Z(player));
 }
 
 // Conversations whose framing is part of the scene (Data, the monkey, type 0x11, with his save and heal menu) keep
@@ -1255,7 +1449,7 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
             // Locked on: the view (Mega Man, tank controls) follows the target and the stick moves the aim around it
             // within gFocusAdjust; pushing hard past that edge switches target (focus_flick). Aiming frees it again.
             float offYaw, offPitch, wanted;
-            s32 toTarget, dx, dz, dy;
+            s32 toTarget, dx, dz, dy, point[3], part;
             if (sFocusAdjustFor != sFocusTarget) {
                 sFocusAdjustFor = sFocusTarget;
                 sFocusOffYaw = sFocusOffPitch = 0.0f;
@@ -1264,16 +1458,19 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
             }
             offYaw = sFocusOffYaw + yawChange * gFocusAdjustSens;
             offPitch = sFocusOffPitch + pitchChange * gFocusAdjustSens;
-            toTarget = focus_flick(player, (offYaw > gFocusAdjust || offYaw < -gFocusAdjust) ? yawChange : 0.0f);
-            if (sFocusAdjustFor != sFocusTarget) { // switched: aim at the new one's center
+            part = sFocusPart;
+            toTarget = focus_flick(player, (offYaw > gFocusAdjust || offYaw < -gFocusAdjust) ? yawChange : 0.0f,
+                                   (offPitch > gFocusAdjust || offPitch < -gFocusAdjust) ? pitchChange : 0.0f);
+            if (sFocusAdjustFor != sFocusTarget || sFocusPart != part) { // switched: aim at the new one's center
                 sFocusAdjustFor = sFocusTarget;
                 offYaw = offPitch = 0.0f;
             }
             sFocusOffYaw = clamp_f32(offYaw, (float)-gFocusAdjust, (float)gFocusAdjust);
             sFocusOffPitch = clamp_f32(offPitch, (float)-gFocusAdjust, (float)gFocusAdjust);
-            dx = *(s16*)(sFocusTarget + 0x14) - eyeX;
-            dz = *(s16*)(sFocusTarget + 0x18) - eyeZ;
-            dy = actor_center_y(sFocusTarget, FOCUS_TARGET_HEIGHT) - eyeY;
+            focus_point(sFocusTarget, FOCUS_TARGET_HEIGHT, point);
+            dx = point[0] - eyeX;
+            dz = point[2] - eyeZ;
+            dy = point[1] - eyeY;
             wanted = (float)wrap_angle(func_80032664_DA64(dy, func_80032424_D824(dx * dx + dz * dz)));
             sFocusBaseYaw = (sFocusBaseYaw + (s32)(wrap_angle(toTarget - 0x800 - sFocusBaseYaw) * FOCUS_TURN)) & 0xFFF;
             sFocusBasePitch += (wanted - sFocusBasePitch) * FOCUS_PITCH_TURN;
@@ -1347,14 +1544,17 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
             focus_handle_presses(player, sOrbitYaw);
             if (sFocusTarget != NULL && !aimHeld) {
                 // Turn the camera to look past Mega Man at the target; the stick still tilts it up and down.
-                s32 toTarget = focus_flick(player, yawChange);
+                s32 toTarget = focus_flick(player, yawChange, pitchChange);
                 sOrbitYaw = (sOrbitYaw + (s32)(wrap_angle(toTarget - sOrbitYaw) * FOCUS_TURN)) & 0xFFF;
                 yawChange = 0.0f;
-                // Tilt to frame the target: look from Mega Man's head height toward the enemy's center.
+                // Tilt to frame the target: look from Mega Man's head height toward the locked point.
                 {
-                    s32 dx = *(s16*)(sFocusTarget + 0x14) - PLAYER_POS_X(player);
-                    s32 dz = *(s16*)(sFocusTarget + 0x18) - PLAYER_POS_Z(player);
-                    s32 dy = actor_center_y(sFocusTarget, FOCUS_TARGET_HEIGHT) - (PLAYER_POS_Y(player) - AIM_HEIGHT);
+                    s32 point[3];
+                    s32 dx, dz, dy;
+                    focus_point(sFocusTarget, FOCUS_TARGET_HEIGHT, point);
+                    dx = point[0] - PLAYER_POS_X(player);
+                    dz = point[2] - PLAYER_POS_Z(player);
+                    dy = point[1] - (PLAYER_POS_Y(player) - AIM_HEIGHT);
                     s32 horizontal = func_80032424_D824(dx * dx + dz * dz);
                     // +Y is down and positive pitch looks down, so the angle of (dy, horizontal) is the pitch.
                     s32 wanted = wrap_angle(func_80032664_DA64(dy, horizontal)) + 0x60; // A little from above.
@@ -1637,9 +1837,11 @@ static void interact_prompt_update(void) {
     }
     // Hidden while Mega Man can't be controlled (pause menu, talking, cutscenes).
     if (sFocusTarget != NULL && count < PROMPT_MAX && mouse_camera_player_controllable()) {
-        out[count].pos[0] = *(s16*)(sFocusTarget + 0x14);
-        out[count].pos[1] = actor_center_y(sFocusTarget, FOCUS_TARGET_HEIGHT);
-        out[count].pos[2] = *(s16*)(sFocusTarget + 0x18);
+        s32 point[3];
+        focus_point(sFocusTarget, FOCUS_TARGET_HEIGHT, point);
+        out[count].pos[0] = point[0];
+        out[count].pos[1] = point[1];
+        out[count].pos[2] = point[2];
         out[count].kind = PROMPT_FOCUS;
         out[count].active = FALSE;
         out[count].tag = PROMPT_TAG((u32)sFocusTarget + 1);
@@ -2366,6 +2568,10 @@ RECOMP_PATCH void func_80032FC0_E3C0(Vec3i* target, s32 distance, s32 yaw, s32 p
                ((((scaledDistance * func_80032498_D898(yaw)) >> 12) * func_80032498_D898(pitch)) >> 12);
     func_80030AA0_BEA0(view, &offset, (Vec3i*)view->t);
     memcpy(&D_801D4760_1AFB60, view, sizeof(PsxMatrix));
+    if (target == &localTarget) {
+        memcpy(&sGameplayView, view, sizeof(PsxMatrix));
+        sGameplayViewValid = TRUE;
+    }
 
     offset.x = ((((distance * func_800324B4_D8B4(yaw)) >> 12) * func_80032498_D898(pitch)) >> 12) - target->x;
     offset.y = ((distance * func_800324B4_D8B4(pitch)) >> 12) - target->y;
@@ -2752,6 +2958,7 @@ bool mouse_camera_adjust_projection(Mtx* projection, u16* perspNorm) {
     mf[0][0] = xScale * scale;
     mf[1][1] = -xScale * aspect * scale;
     sProjYScale = xScale * aspect;
+    sProjXScale = xScale;
     mf[2][2] = -(near + far) / (near - far) * scale;
     mf[2][3] = scale;
     mf[3][2] = 2.0f * near * far / (near - far) * scale;

@@ -549,3 +549,16 @@ text = """
 		*ctx = savedCtx;
 	}
 """
+
+# Lock-on - func_800521A8 tests the game's per-frame collision spheres (0x801AD878) against each other and then resets
+# their count; copy them first (collision_snapshot in mouse_camera.c) so the focus can aim at the parts that take damage.
+[[patches.hook]]
+func = "func_800521A8_2D5A8"
+before_vram = 0x800521D0
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		collision_snapshot(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""
