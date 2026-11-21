@@ -1992,7 +1992,8 @@ static bool dialog_box_active(void) {
     if (MENU_CALLBACKS != 0 || DUNGEON_MAP_OPEN || TITLE_SCREEN_ACTIVE || any_msg_choice_open()) {
         return FALSE;
     }
-    if (any_msg_window_open()) {
+    // Notices Mega Man can walk through (state 1, input not cleared/scripted) keep the gameplay layout (boxwatch).
+    if (any_msg_window_open() && (player[0x8] != 1 || (PLAYER_INPUT_FLAGS(player) & 0x60))) {
         return TRUE;
     }
     if (player[0x8] == 1 && player[0x9] == 0x10) {
