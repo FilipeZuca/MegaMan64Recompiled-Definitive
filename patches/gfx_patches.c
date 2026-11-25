@@ -528,9 +528,12 @@ RECOMP_PATCH void func_800276EC_2AEC(s32 arg0) {
                     // The mouse camera's closer near plane changes how depth maps to fog, so it's remapped to keep the
                     // fog at the same distances as the game's own camera.
                     {
-                        s32 fogStart = gfxContext->fogStart, fogEnd = gfxContext->fogEnd;
-                        mouse_camera_fog_position(&fogStart, &fogEnd);
-                        gSPFogPosition(D_801A90F0_1844F0++, fogStart, fogEnd);
+                        s32 fogMul, fogOff;
+                        if (mouse_camera_fog_factor(gfxContext->fogStart, gfxContext->fogEnd, &fogMul, &fogOff)) {
+                            gSPFogFactor(D_801A90F0_1844F0++, fogMul, fogOff);
+                        } else {
+                            gSPFogPosition(D_801A90F0_1844F0++, gfxContext->fogStart, gfxContext->fogEnd);
+                        }
                     }
                     gDPSetFogColor(D_801A90F0_1844F0++, gfxContext->fogRed, gfxContext->fogGreen, gfxContext->fogBlue,
                                    gfxContext->fogAlpha);

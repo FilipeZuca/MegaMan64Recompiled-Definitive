@@ -137,11 +137,13 @@ extern u8 D_80210B62_1EBF62;
 // beyond the near plane instead of being cut open. The viewmodel arms still use a view at the head.
 #define FIRST_PERSON_BACK_OFFSET 32
 // The game's near plane is ~190 units, which would clip Mega Man's own arms in first person, and his back when the
-// third person camera aims over his shoulder or zooms in. They're no closer than needed: the fog is remapped to the
-// game's distances (mouse_camera_fog_position), and with a very close near plane the remapped fog band gets too
-// narrow for the RSP's 16-bit fog multiplier and has to start early.
-#define FIRST_PERSON_NEAR_PLANE 20.0f
+// third person camera aims over his shoulder or zooms in. The fog is rebuilt for the near plane in use
+// (mouse_camera_fog_factor). First person keeps it close so walls at the side of the view aren't cut open; third
+// person uses THIRD_PERSON_NEAR_PLANE in the open and comes closer (down to CAMERA_NEAR_MIN) when a wall or Mega Man
+// is near the camera (sThirdPersonNear).
+#define FIRST_PERSON_NEAR_PLANE 8.0f
 #define THIRD_PERSON_NEAR_PLANE 64.0f
+#define CAMERA_NEAR_MIN 8.0f
 
 // Only the gameplay camera sets these. Other cameras (the sky, cutscenes) also go through camera_set_orbit, often later
 // in the same frame, so they must not clear them. The main draw counts sMouseCameraFrames down instead, which turns
@@ -820,6 +822,221 @@ s32 func_8003F780_1AB80(s16* a, s16* b, void* out, s32 mask);
 #define CAMERA_THIN_OBSTACLE 48 // Obstacles at most this thick between Mega Man and the camera are ignored.
 static float sWallSafeDistance = -1.0f;
 
+// Dungeon walls are thin polygons with no inside, so the point tests above never see them (the camera ended up past
+// corridor walls). func_8003F780 with two different points tests the segment between them. Debug keys: gDbgCamSeg 0 turns
+// these segment tests off, gDbgCamSegMask is the polygon filter passed to it.
+s32 gDbgCamSeg = 1, gDbgCamSegMask = 0xFFFF;
+static bool segment_blocked(s32 ax, s32 ay, s32 az, s32 bx, s32 by, s32 bz) {
+    s16 a[4], b[4]; // Read as 8 bytes.
+    a[0] = (s16)ax; a[1] = (s16)ay; a[2] = (s16)az; a[3] = 0;
+    b[0] = (s16)bx; b[1] = (s16)by; b[2] = (s16)bz; b[3] = 0;
+    return func_8003F780_1AB80(a, b, NULL, gDbgCamSegMask) != 0;
+}
+
+// Dungeon walls are also missed by the segment test: Mega Man only collides with them as planes (func_8003F334), and
+// those can't be asked about other points. But past such a wall there is no floor (the black void), so a camera point
+// needs ground under it: func_8003E964 gives the floor height under a point for a collision box (0x7FFF: none). +Y is
+// down, so the floor must not be above the point (a point inside a hill has its floor above it).
+s32 func_8003E964_19D64(s16* pos, s16* box, s32 dy, s32 flags);
+s32 gDbgCamFloor = 1; // debug (poke.py): 0 turns the floor check of the camera off
+// Third person floor check: 0 off, 1 always, 2 only in areas with the wall cutaway (debug, poke.py).
+s32 gDbgCamFloor3p = 2;
+// The wall cutaway's area mode (func_8003912C reads it at 0x80039D40): 2 in dungeons.
+#define WALL_CUTAWAY_AREA (*(volatile u16*)0x801ADCCE == 2)
+#define CAMERA_FLOOR_SLACK 320 // Hedges, steps and ledges below this are fine: only void and tall blocks (dungeon walls) count.
+static bool point_has_floor(s32 x, s32 y, s32 z) {
+    u8* player = D_802049B0_1DFDB0;
+    s16* box = *(s16**)(player + 0x78);
+    s16 pos[4]; // Read as 8 bytes.
+    s32 floor;
+    if (!gDbgCamFloor || box == NULL) {
+        return TRUE;
+    }
+    pos[0] = (s16)x; pos[1] = (s16)y; pos[2] = (s16)z; pos[3] = 0;
+    floor = (s16)func_8003E964_19D64(pos, box, 0, player[1]);
+    return floor != 0x7FFF && floor >= y - CAMERA_FLOOR_SLACK;
+}
+
+#define CAMERA_FLOOR_STEP 16
+// Distance along the camera ray before the first point with no floor under it.
+static s32 camera_floor_limit(Vec3i* target, s32 sinYaw, s32 cosYaw, s32 sinPitch, s32 cosPitch, s32 limit) {
+    s32 kx = (sinYaw * cosPitch) >> 12, kz = (cosYaw * cosPitch) >> 12, t;
+    for (t = CAMERA_FLOOR_STEP; t <= limit; t += CAMERA_FLOOR_STEP) {
+        if (!point_has_floor(target->x - ((t * kx) >> 12), target->y - ((t * sinPitch) >> 12),
+                             target->z - ((t * kz) >> 12))) {
+            return t - CAMERA_FLOOR_STEP - CAMERA_WALL_MARGIN;
+        }
+    }
+    return limit;
+}
+
+// Big actors (tanks, the bigger robots) aren't level collision, so the camera went inside them. Each actor's collision
+// box (+0x78: min/max x, min/max z, min/max y around its position) is tested against the camera ray, and the camera
+// stops before the first one. Small actors are left out so passing by them doesn't jerk the camera.
+#define CAMERA_ACTOR_MIN_HALF 100
+#define CAMERA_ACTOR_MARGIN 32
+static s32 camera_actor_limit(Vec3i* target, s32 sinYaw, s32 cosYaw, s32 sinPitch, s32 cosPitch, s32 limit) {
+    static u8* const tables[] = { D_801FFBE0_1DAFE0, D_801BA0C0_1954C0 };
+    static const s32 counts[] = { 18, 4 };
+    static const s32 sizes[] = { 0x3C8, 0x5AC };
+    // Ray direction from the target toward the camera (camera = target - t * k / 4096).
+    float dir[3], org[3];
+    s32 t, i, a;
+    dir[0] = -(float)((sinYaw * cosPitch) >> 12) / 4096.0f;
+    dir[1] = -(float)sinPitch / 4096.0f;
+    dir[2] = -(float)((cosYaw * cosPitch) >> 12) / 4096.0f;
+    org[0] = (float)target->x;
+    org[1] = (float)target->y;
+    org[2] = (float)target->z;
+    for (t = 0; t < 2; t++) {
+        for (i = 0; i < counts[t]; i++) {
+            u8* actor = tables[t] + i * sizes[t];
+            s16* box = *(s16**)(actor + 0x78);
+            float lo[3], hi[3], enter = 0.0f, leave = (float)limit;
+            bool hit = TRUE;
+            s32 margin;
+            if (!(actor[0] & actor[6] & 2) || (u32)box < 0x80000000u || (u32)box >= 0x80800000u) {
+                continue;
+            }
+            if (box[1] - box[0] < 2 * CAMERA_ACTOR_MIN_HALF && box[3] - box[2] < 2 * CAMERA_ACTOR_MIN_HALF) {
+                continue;
+            }
+            // Grown by the margin, or as is when Mega Man stands against the actor (his head inside the grown box).
+            margin = CAMERA_ACTOR_MARGIN;
+            for (a = 0; a < 3; a++) {
+                s32 at = *(s16*)(actor + (a == 0 ? 0x14 : a == 1 ? 0x16 : 0x18));
+                s32 b0 = box[a == 0 ? 0 : a == 1 ? 4 : 2], b1 = box[a == 0 ? 1 : a == 1 ? 5 : 3];
+                if (org[a] < at + b0 - margin || org[a] > at + b1 + margin) {
+                    break;
+                }
+            }
+            if (a == 3) {
+                margin = 0;
+            }
+            lo[0] = *(s16*)(actor + 0x14) + box[0] - margin;
+            hi[0] = *(s16*)(actor + 0x14) + box[1] + margin;
+            lo[1] = *(s16*)(actor + 0x16) + box[4] - margin;
+            hi[1] = *(s16*)(actor + 0x16) + box[5] + margin;
+            lo[2] = *(s16*)(actor + 0x18) + box[2] - margin;
+            hi[2] = *(s16*)(actor + 0x18) + box[3] + margin;
+            for (a = 0; a < 3 && hit; a++) {
+                if (dir[a] > -0.0001f && dir[a] < 0.0001f) {
+                    hit = org[a] >= lo[a] && org[a] <= hi[a];
+                } else {
+                    float t1 = (lo[a] - org[a]) / dir[a], t2 = (hi[a] - org[a]) / dir[a];
+                    if (t1 > t2) {
+                        float tmp = t1;
+                        t1 = t2;
+                        t2 = tmp;
+                    }
+                    if (t1 > enter) {
+                        enter = t1;
+                    }
+                    if (t2 < leave) {
+                        leave = t2;
+                    }
+                    hit = enter <= leave;
+                }
+            }
+            // enter == 0: Mega Man's head is inside the actor's own box; nothing a distance can fix.
+            if (hit && enter > 0.0f && enter < (float)limit) {
+                limit = (s32)enter;
+            }
+        }
+    }
+    return limit;
+}
+
+// Longest free distance (<= limit) along the camera ray from the target: binary search on the segment test.
+static s32 camera_segment_limit(Vec3i* target, s32 sinYaw, s32 cosYaw, s32 sinPitch, s32 cosPitch, s32 limit) {
+    s32 kx = (sinYaw * cosPitch) >> 12, kz = (cosYaw * cosPitch) >> 12;
+    s32 lo = 0, hi = limit, i;
+#define RAY_X(t) (target->x - (((t) * kx) >> 12))
+#define RAY_Y(t) (target->y - (((t) * sinPitch) >> 12))
+#define RAY_Z(t) (target->z - (((t) * kz) >> 12))
+    if (!gDbgCamSeg || !segment_blocked(target->x, target->y, target->z, RAY_X(limit), RAY_Y(limit), RAY_Z(limit))) {
+        return limit;
+    }
+    for (i = 0; i < 9 && hi - lo > 4; i++) {
+        s32 mid = (lo + hi) / 2;
+        if (segment_blocked(target->x, target->y, target->z, RAY_X(mid), RAY_Y(mid), RAY_Z(mid))) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    // A thin obstacle (tree trunk, post) with free space past it doesn't pull the camera in, like the point march.
+    if (hi + CAMERA_THIN_OBSTACLE < limit &&
+        !segment_blocked(RAY_X(hi + CAMERA_THIN_OBSTACLE), RAY_Y(hi + CAMERA_THIN_OBSTACLE), RAY_Z(hi + CAMERA_THIN_OBSTACLE),
+                         RAY_X(limit), RAY_Y(limit), RAY_Z(limit))) {
+        return limit;
+    }
+#undef RAY_X
+#undef RAY_Y
+#undef RAY_Z
+    return hi - CAMERA_WALL_MARGIN;
+}
+
+// The near plane follows how much room the camera has: its corners reach out cornerFactor * near from the camera, so
+// with a wall (or Mega Man) closer than that the wall would be cut open and the void past it would show.
+#define CAMERA_CLEAR_STEP 8
+#define CAMERA_CLEAR_MAX 112
+#define CAMERA_NEAR_EASE 0.15f
+#define CAMERA_BODY_RADIUS 40 // Mega Man stays past the near plane.
+static float sThirdPersonNear = THIRD_PERSON_NEAR_PLANE;
+#define CAMERA_HEAD_HIDE_DISTANCE 60 // Closer than this to the head, the camera is inside it.
+static bool sCameraInHead = FALSE;
+
+static s32 camera_clearance(s32 cx, s32 cy, s32 cz, s32 yaw) {
+    s32 sinYaw = func_800324B4_D8B4(yaw), cosYaw = func_80032498_D898(yaw);
+    // Right (cos, 0, -sin), forward (sin, 0, cos): the sides and front corners of the view, up and down.
+    s32 dirs[6][3];
+    s32 clear = CAMERA_CLEAR_MAX, d, t;
+    s16 point[4]; // Read as 8 bytes.
+
+    dirs[0][0] = cosYaw;  dirs[0][1] = 0; dirs[0][2] = -sinYaw;
+    dirs[1][0] = -cosYaw; dirs[1][1] = 0; dirs[1][2] = sinYaw;
+    dirs[2][0] = ((sinYaw + cosYaw) * 2896) >> 12; dirs[2][1] = 0; dirs[2][2] = ((cosYaw - sinYaw) * 2896) >> 12;
+    dirs[3][0] = ((sinYaw - cosYaw) * 2896) >> 12; dirs[3][1] = 0; dirs[3][2] = ((cosYaw + sinYaw) * 2896) >> 12;
+    dirs[4][0] = 0; dirs[4][1] = -4096; dirs[4][2] = 0;
+    dirs[5][0] = 0; dirs[5][1] = 4096;  dirs[5][2] = 0;
+    point[3] = 0;
+    for (d = 0; d < 6; d++) {
+        for (t = CAMERA_CLEAR_STEP; t < clear; t += CAMERA_CLEAR_STEP) {
+            point[0] = (s16)(cx + ((t * dirs[d][0]) >> 12));
+            point[1] = (s16)(cy + ((t * dirs[d][1]) >> 12));
+            point[2] = (s16)(cz + ((t * dirs[d][2]) >> 12));
+            if (func_8003F780_1AB80(point, point, NULL, 0xFFFF) != 0) {
+                clear = t;
+                break;
+            }
+        }
+    }
+    return clear;
+}
+
+static void camera_update_near(Vec3i* target, s32 yaw, s32 pitch, s32 distance) {
+    s32 sinYaw = func_800324B4_D8B4(yaw), cosYaw = func_80032498_D898(yaw);
+    s32 sinPitch = func_800324B4_D8B4(pitch), cosPitch = func_80032498_D898(pitch);
+    s32 cx = target->x - ((((distance * sinYaw) >> 12) * cosPitch) >> 12);
+    s32 cy = target->y - ((distance * sinPitch) >> 12);
+    s32 cz = target->z - ((((distance * cosYaw) >> 12) * cosPitch) >> 12);
+    float xs = sProjXScale > 0.0f ? sProjXScale : 1.0f, ys = sProjYScale > 0.0f ? sProjYScale : 1.0f;
+    float corner = __builtin_sqrtf(1.0f + 1.0f / (xs * xs) + 1.0f / (ys * ys));
+    float wanted = (float)(camera_clearance(cx, cy, cz, yaw) - 4) / corner;
+
+    if (wanted > (float)(distance - CAMERA_BODY_RADIUS)) {
+        wanted = (float)(distance - CAMERA_BODY_RADIUS);
+    }
+    wanted = clamp_f32(wanted, CAMERA_NEAR_MIN, THIRD_PERSON_NEAR_PLANE);
+    // Closer right away, back out smoothly.
+    if (wanted < sThirdPersonNear) {
+        sThirdPersonNear = wanted;
+    } else {
+        sThirdPersonNear += (wanted - sThirdPersonNear) * CAMERA_NEAR_EASE;
+    }
+}
+
 static void camera_avoid_walls(Vec3i* target, s32 yaw, s32 pitch, s32* distance) {
     s32 sinYaw = func_800324B4_D8B4(yaw);
     s32 cosYaw = func_80032498_D898(yaw);
@@ -863,6 +1080,14 @@ static void camera_avoid_walls(Vec3i* target, s32 yaw, s32 pitch, s32* distance)
             break;
         }
     }
+    limit = camera_segment_limit(target, sinYaw, cosYaw, sinPitch, cosPitch, limit);
+    limit = camera_actor_limit(target, sinYaw, cosYaw, sinPitch, cosPitch, limit);
+    // Only where the game cuts walls away (dungeons): the point march and segment test miss those walls, and with the
+    // cutaway off (terrain_wall_force) the camera must stay on Mega Man's side. Outside, hedges are tall invisible
+    // collision columns too, and passing over one pulled the camera into Mega Man.
+    if (gDbgCamFloor3p == 1 || (gDbgCamFloor3p == 2 && WALL_CUTAWAY_AREA)) {
+        limit = camera_floor_limit(target, sinYaw, cosYaw, sinPitch, cosPitch, limit);
+    }
     if (limit < CAMERA_WALL_MIN_DISTANCE / 2) {
         limit = CAMERA_WALL_MIN_DISTANCE / 2;
     }
@@ -877,29 +1102,35 @@ static void camera_avoid_walls(Vec3i* target, s32 yaw, s32 pitch, s32* distance)
 
 // Keeps the first person eye away from walls so the near plane doesn't cut into them: probes forward, left and right
 // at the eye's height and moves the eye back from any solid point closer than FP_WALL_CLEARANCE.
-#define FP_WALL_CLEARANCE 60
+#define FP_WALL_CLEARANCE 24 // The near plane (8) reaches ~15 out at the corners: more than this only shoved the view around.
 #define FP_WALL_STEP 4
 // The walls Mega Man collides with are axis aligned planes that the segment tests above never report. The game finds
 // them per direction with func_8003F334 (position, the actor's box at +0x78, direction): the plane's coordinate, or
 // +-32767 when there is none. Directions: 0 = +z, 1 = +x, 2 = -z, 3 = -x.
 s32 func_8003F334_1A734(s16* pos, s16* box, s32 dir, s32 flags);
-#define FP_WALL_PLANE_MARGIN 42
+#define FP_WALL_PLANE_MARGIN 24
 #define FP_WALL_PLANE_RANGE 300
 static float sPlaneCorrX = 0.0f, sPlaneCorrZ = 0.0f; // Applied correction, eased so the eye never snaps.
 #define FP_WALL_PLANE_EASE 0.3f
 // The direction a plane is reported under doesn't tell which side of it Mega Man is on, so every plane near the eye
-// pushes the eye away to the side it already is on.
-static s32 plane_push(s32 eye, s32 player, s32 wall) {
-    s32 side = eye != wall ? eye - wall : player - wall;
-    s32 gap = side < 0 ? -side : side;
+// keeps the eye on Mega Man's side of it (the eye sits behind the head and can end up past a wall at his side).
+// *crossed is set when the eye was on the far side, which must not be eased.
+static s32 plane_push(s32 eye, s32 player, s32 wall, bool* crossed) {
+    s32 side = player != wall ? player - wall : eye - wall;
+    s32 sgn = side < 0 ? -1 : 1;
+    s32 gap = (eye - wall) * sgn;
     if (gap >= FP_WALL_PLANE_MARGIN || gap > FP_WALL_PLANE_RANGE) {
         return eye;
     }
-    return side < 0 ? wall - FP_WALL_PLANE_MARGIN : wall + FP_WALL_PLANE_MARGIN;
+    if (gap < 0) {
+        *crossed = TRUE;
+    }
+    return wall + sgn * FP_WALL_PLANE_MARGIN;
 }
 
 static void fp_keep_off_wall_planes(s32* eyeX, s32* eyeZ) {
     s32 wantX = *eyeX, wantZ = *eyeZ, dir;
+    bool crossed = FALSE;
     u8* player = D_802049B0_1DFDB0;
     s32 px = PLAYER_POS_X(player), pz = PLAYER_POS_Z(player);
 
@@ -909,23 +1140,34 @@ static void fp_keep_off_wall_planes(s32* eyeX, s32* eyeZ) {
             continue;
         }
         if (dir & 1) {
-            wantX = plane_push(wantX, px, wall);
+            wantX = plane_push(wantX, px, wall, &crossed);
         } else {
-            wantZ = plane_push(wantZ, pz, wall);
+            wantZ = plane_push(wantZ, pz, wall, &crossed);
         }
     }
-    sPlaneCorrX += ((float)(wantX - *eyeX) - sPlaneCorrX) * FP_WALL_PLANE_EASE;
-    sPlaneCorrZ += ((float)(wantZ - *eyeZ) - sPlaneCorrZ) * FP_WALL_PLANE_EASE;
+    if (crossed) {
+        // Never show the far side of a wall, even for the frames the ease would take.
+        sPlaneCorrX = (float)(wantX - *eyeX);
+        sPlaneCorrZ = (float)(wantZ - *eyeZ);
+    } else {
+        sPlaneCorrX += ((float)(wantX - *eyeX) - sPlaneCorrX) * FP_WALL_PLANE_EASE;
+        sPlaneCorrZ += ((float)(wantZ - *eyeZ) - sPlaneCorrZ) * FP_WALL_PLANE_EASE;
+    }
     *eyeX += (s32)sPlaneCorrX;
     *eyeZ += (s32)sPlaneCorrZ;
 }
 
+static float sFpEyeX = 0.0f, sFpEyeZ = 0.0f; // Eased first person eye (mouse_camera_update).
+float gDbgFpEyeSmooth = 0.5f; // live (poke.py, float bits): how much of the gap the eye closes per frame, 0 = off
+#define FP_EYE_SNAP 96.0f
+static float sProbeCorrX = 0.0f, sProbeCorrZ = 0.0f;
+#define FP_WALL_PROBE_EASE 0.35f
 static void fp_keep_off_walls(s32* eyeX, s32 eyeY, s32 footY, s32* eyeZ, s32 yaw) {
     // Probes all around the camera (8 directions) at four heights from the camera down to Mega Man's knees: some walls
     // are only solid low down, where Mega Man collides with them, while their model reaches up past the camera.
     s32 sinYaw = func_800324B4_D8B4(yaw), cosYaw = func_80032498_D898(yaw);
     s16 point[4]; // The collision test reads 8 bytes per point.
-    s32 d, h, t;
+    s32 d, h, t, pushX = 0, pushZ = 0;
 
     for (d = 0; d < 8; d++) {
         // 45 degree steps: rotate (sin, cos) by d * 45 degrees. 2896 is cos(45 degrees) in 4.12.
@@ -935,21 +1177,31 @@ static void fp_keep_off_walls(s32* eyeX, s32 eyeY, s32 footY, s32* eyeZ, s32 yaw
             dx = nx;
             dz = nz;
         }
+        // The closest wall over the four heights sets this direction's push.
+        s32 nearest = FP_WALL_CLEARANCE + FP_WALL_STEP;
         for (h = 0; h < 4; h++) {
-            for (t = FP_WALL_STEP; t <= FP_WALL_CLEARANCE; t += FP_WALL_STEP) {
+            for (t = FP_WALL_STEP; t < nearest; t += FP_WALL_STEP) {
                 point[0] = (s16)(*eyeX + ((t * dx) >> 12));
                 point[1] = (s16)(eyeY + (footY - 20 - eyeY) * h / 3);
                 point[2] = (s16)(*eyeZ + ((t * dz) >> 12));
                 point[3] = 0;
                 if (func_8003F780_1AB80(point, point, NULL, 0xFFFF) != 0) {
-                    s32 push = FP_WALL_CLEARANCE - t + FP_WALL_STEP;
-                    *eyeX -= (push * dx) >> 12;
-                    *eyeZ -= (push * dz) >> 12;
+                    nearest = t;
                     break;
                 }
             }
         }
+        if (nearest <= FP_WALL_CLEARANCE) {
+            s32 push = FP_WALL_CLEARANCE - nearest + FP_WALL_STEP;
+            pushX -= (push * dx) >> 12;
+            pushZ -= (push * dz) >> 12;
+        }
     }
+    // Eased: the probes find walls in 4 unit steps, and along a diagonal wall the push flickered between them.
+    sProbeCorrX += ((float)pushX - sProbeCorrX) * FP_WALL_PROBE_EASE;
+    sProbeCorrZ += ((float)pushZ - sProbeCorrZ) * FP_WALL_PROBE_EASE;
+    *eyeX += (s32)sProbeCorrX;
+    *eyeZ += (s32)sProbeCorrZ;
     fp_keep_off_wall_planes(eyeX, eyeZ);
 }
 
@@ -1510,6 +1762,19 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
             target->x += movedX - camX;
             target->z += movedZ - camZ;
         }
+        // Against a diagonal wall Mega Man slides in small zigzags (his collision walls are axis aligned planes), and
+        // the eye followed every step. Its horizontal position eases after the head, snapping on big jumps.
+        if (sLastMode != MOUSE_CAMERA_FIRST_PERSON || gDbgFpEyeSmooth <= 0.0f ||
+            (float)target->x - sFpEyeX > FP_EYE_SNAP || sFpEyeX - (float)target->x > FP_EYE_SNAP ||
+            (float)target->z - sFpEyeZ > FP_EYE_SNAP || sFpEyeZ - (float)target->z > FP_EYE_SNAP) {
+            sFpEyeX = (float)target->x;
+            sFpEyeZ = (float)target->z;
+        } else {
+            sFpEyeX += ((float)target->x - sFpEyeX) * gDbgFpEyeSmooth;
+            sFpEyeZ += ((float)target->z - sFpEyeZ) * gDbgFpEyeSmooth;
+        }
+        target->x = (s32)sFpEyeX;
+        target->z = (s32)sFpEyeZ;
         sFirstPersonActive = TRUE;
         compute_aim_point(target, *distance, *yaw, *pitch, 0);
         aim_player_shots(TRUE, *pitch);
@@ -1644,6 +1909,8 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
         cam->yaw = sOrbitYaw;
         *yaw = sOrbitYaw + cam->yawOffset;
         camera_avoid_walls(target, *yaw, *pitch, distance);
+        camera_update_near(target, *yaw, *pitch, *distance);
+        sCameraInHead = *distance < CAMERA_HEAD_HIDE_DISTANCE;
         // Locked on without aiming, shots keep rising or dropping toward the target (aim_player_shots).
         if (armed && (sAiming || sFocusTarget == NULL)) {
             s32 raise = sProjYScale > 0.0f ? func_80032664_DA64((s32)(sCrosshairRaise * 4096.0f),
@@ -2798,6 +3065,8 @@ RECOMP_PATCH void func_80039FE0_153E0(u8* player) {
     //@recomp In first person the camera sits inside the head, so the head, helmet and face are hidden and the rest of
     // the body is drawn through the viewmodel camera.
     bool firstPerson = sFirstPersonActive && sMouseCameraFrames > 0;
+    // A wall pulled the third person camera into Mega Man's head: hide the head instead of filling the view with hair.
+    bool hideHead = !firstPerson && sFreeCameraActive && sMouseCameraFrames > 0 && sCameraInHead;
 
     if (PLAYER_COMBAT_STATE(player) == 0) {
         variant = 0;
@@ -2816,14 +3085,16 @@ RECOMP_PATCH void func_80039FE0_153E0(u8* player) {
         for (i = 0; i < groupCounts[group]; i++) {
             s32 part = D_800AC9CC_87DCC[partIndex++];
             if (!firstPerson) {
-                draw_megaman_part(player, view, part, part, MEGAMAN_PART_GFX_TAG(part));
+                if (!(hideHead && part == MEGAMAN_HEAD_BONE)) {
+                    draw_megaman_part(player, view, part, part, MEGAMAN_PART_GFX_TAG(part));
+                }
             } else if ((FIRST_PERSON_PART_MASK & (1 << part)) && !(sFpProbe && fp_arm_slot(part) >= 0)) {
                 draw_megaman_part(player, &sViewmodelView, part, part, MEGAMAN_VIEWMODEL_GFX_TAG(part));
             }
         }
     }
 
-    if (firstPerson) {
+    if (firstPerson || hideHead) {
         return;
     }
 
@@ -2861,50 +3132,78 @@ extern f32 D_8021D928_1F8D28; // Far plane.
 // plane are kept since each area sets up its own projection. Returns FALSE if nothing changed.
 // Near/far of the game's projection and the near plane used instead, for the fog remap. Equal when not adjusted.
 static float sFogGameNear = 0.0f, sFogNear = 0.0f, sFogFar = 0.0f;
-#define FOG_MIN_RANGE 4
 
-// Fog positions (0..1000) cover normalized depth -1..1, which depends on the near plane. Converts the game's positions
-// to depths with its near plane and back with the one in use, so the fog starts and ends at the same distances.
-static s32 fog_remap(s32 position) {
-    float n0 = sFogGameNear, n1 = sFogNear, f = sFogFar;
-    float z = position / 500.0f - 1.0f;
-    float denom = (f + n0) - z * (f - n0);
-    float depth, z1;
-    if (denom <= 0.0f) {
-        return position;
+// The fog alpha the RSP gives a vertex is mul * z/w + offset, and z/w = A - B / distance with A = (f + n) / (f - n) and
+// B = 2fn / (f - n). Rebuilding mul and offset for another near plane n1 keeps the alpha the same at every distance:
+// mul1 = mul0 * B0 / B1, offset1 = offset0 + mul0 * A0 - mul1 * A1. Done in floats (gSPFogPosition's integer positions
+// lose the band entirely with a close near plane). mul is 16 bits: past that the band is kept starting at the same
+// distance and just ends further away, so the fog is never closer than the game's.
+static void fog_factor_for_near(s32 start, s32 end, float n0, float n1, float f, s32* mul, s32* off) {
+    float mul0 = 128000.0f / (float)(end - start);
+    float off0 = (float)(500 - start) * 256.0f / (float)(end - start);
+    float a0 = (f + n0) / (f - n0), b0 = 2.0f * f * n0 / (f - n0);
+    float a1 = (f + n1) / (f - n1), b1 = 2.0f * f * n1 / (f - n1);
+    float m = mul0 * b0 / b1;
+    float o = off0 + mul0 * a0 - m * a1;
+    if (m > 32767.0f) {
+        float zStart = -o / m; // z/w where the fog starts (alpha 0)
+        m = 32767.0f;
+        o = -m * zStart;
     }
-    depth = 2.0f * f * n0 / denom;
-    z1 = (f + n1) / (f - n1) - 2.0f * f * n1 / ((f - n1) * depth);
-    position = (s32)((z1 + 1.0f) * 500.0f + 0.5f);
-    return position < 0 ? 0 : (position > 1000 ? 1000 : position);
+    if (o < -32768.0f) {
+        o = -32768.0f;
+    } else if (o > 32767.0f) {
+        o = 32767.0f;
+    }
+    *mul = (s32)m;
+    *off = (s32)o;
 }
 
-void mouse_camera_fog_position(s32* start, s32* end) {
-    if (sFogNear <= 0.0f || sFogGameNear <= 0.0f || sFogFar <= sFogGameNear || sFogNear == sFogGameNear) {
-        return;
-    }
-    *start = fog_remap(*start);
-    *end = fog_remap(*end);
-    // The RSP's fog multiplier is 128000 / (end - start) in 16 bits: a range under 4 overflows and turns everything
-    // white. The remapped band is very narrow near 1000, so keep the smallest safe range (4).
-    // When the game's fog band is that narrow (far draw distances), widening it would start the fog much closer than the
-    // game does, so the fog is pushed past the far plane instead (start 1000 means no fog in front of it).
-    if (*end - *start < FOG_MIN_RANGE) {
-        *start = 1000;
-        *end = 1000 + FOG_MIN_RANGE;
+// The near plane the first person haze (996..1006) was tuned with.
+#define FIRST_PERSON_FOG_REF_NEAR 20.0f
+
+// Fog multiplier and offset (gSPFogFactor) for the game's fog band start..end, matching the game's fog distances with
+// the near plane in use. Returns FALSE to keep the game's own gSPFogPosition.
+bool mouse_camera_fog_factor(s32 start, s32 end, s32* mul, s32* off) {
+    if (sFogNear <= 0.0f || sFogGameNear <= 0.0f || sFogFar <= sFogGameNear || sFogNear >= sFogFar) {
+        return FALSE;
     }
     if (sFirstPersonActive) {
         // First person has its own look: none, or a light haze (the band ends past the far plane, so it never gets
         // fully opaque).
-        if (recomp_get_first_person_fog() == 1) {
-            *start = 996;
-            *end = 1006;
-        } else {
-            *start = 1000;
-            *end = 1000 + FOG_MIN_RANGE;
+        if (recomp_get_first_person_fog() != 1) {
+            *mul = 0;
+            *off = 0;
+            return TRUE;
         }
+        fog_factor_for_near(996, 1006, FIRST_PERSON_FOG_REF_NEAR, sFogNear, sFogFar, mul, off);
+        return TRUE;
     }
+    if (end - start <= 0 || sFogNear == sFogGameNear) {
+        return FALSE;
+    }
+    fog_factor_for_near(start, end, sFogGameNear, sFogNear, sFogFar, mul, off);
+    return TRUE;
 }
+
+// Wall cutaway: in the wall pass of each terrain tile (func_8003912C, us.rev1.toml hook before 0x80039DB8) $s3 is
+// func_80038DB8, "this tile's wall is close to the camera and on screen", and the game then leaves that wall out so
+// its own camera sees Mega Man through it. The mouse cameras sit next to walls all the time, and the walls at the
+// side of the view vanished into the void behind them. They never cut walls away (the third person camera stays out
+// of them instead, camera_floor_limit). Debug (poke.py): gDbgWallS3 / gDbgWallS4 force a value, -1 = automatic.
+s32 gDbgWallS3 = -1, gDbgWallS4 = -1;
+s32 terrain_wall_force(s32 which, s32 value) {
+    s32 forced = which == 3 ? gDbgWallS3 : gDbgWallS4;
+    if (forced >= 0) {
+        return forced;
+    }
+    if (which == 3 && sMouseCameraFrames > 0 && (sFirstPersonActive || sFreeCameraActive)) {
+        return 0;
+    }
+    return value;
+}
+
+s32 gDbgNear = 0; // debug (poke.py): forces this near plane in the mouse camera views, 0 = automatic
 
 bool mouse_camera_adjust_projection(Mtx* projection, u16* perspNorm) {
     float mf[4][4];
@@ -2938,7 +3237,10 @@ bool mouse_camera_adjust_projection(Mtx* projection, u16* perspNorm) {
     if (sFirstPersonActive) {
         near = FIRST_PERSON_NEAR_PLANE;
     } else if (sFreeCameraActive) {
-        near = THIRD_PERSON_NEAR_PLANE;
+        near = sThirdPersonNear;
+    }
+    if (gDbgNear > 0 && (sFirstPersonActive || sFreeCameraActive)) {
+        near = (float)gDbgNear;
     }
     sFogNear = near;
 

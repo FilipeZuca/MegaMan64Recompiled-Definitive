@@ -34,7 +34,7 @@ extern s32 gDefinitive;
 
 #ifdef MIPS
 bool mouse_camera_adjust_projection(Mtx* projection, u16* perspNorm);
-void mouse_camera_fog_position(s32* start, s32* end);
+bool mouse_camera_fog_factor(s32 start, s32 end, s32* mul, s32* off);
 void mouse_camera_draw_crosshair(void);
 #endif
 

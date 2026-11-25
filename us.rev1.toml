@@ -361,6 +361,28 @@ func = "func_8002E8FC_9CFC"
 before_vram = 0x8002ED7C
 text =	"rect_aspect_auto(rdram, ctx);"
 
+# Debug: gDbgWallS3 / gDbgWallS4 force the wall pass choices of a terrain tile (terrain_wall_force)
+[[patches.hook]]
+func = "func_8003912C_1452C"
+before_vram = 0x80039DB8
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		ctx->r4 = 3;
+		ctx->r5 = savedCtx.r19;
+		terrain_wall_force(rdram, ctx);
+		uint64_t s3 = ctx->r2;
+		*ctx = savedCtx;
+		ctx->r4 = 4;
+		ctx->r5 = savedCtx.r20;
+		terrain_wall_force(rdram, ctx);
+		uint64_t s4 = ctx->r2;
+		*ctx = savedCtx;
+		ctx->r19 = s3;
+		ctx->r20 = s4;
+	}
+"""
+
 #Terrain LOD - optional restore of the game's mid-distance level (gLodRestore in terrain_seams.c)
 [[patches.hook]]
 func = "func_8003912C_1452C"
