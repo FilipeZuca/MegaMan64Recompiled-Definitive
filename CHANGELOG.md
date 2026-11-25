@@ -40,6 +40,12 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
   still dodges.
 - Yes/No and other selection boxes get the menu buttons instead of the gameplay ones.
 - Terrain no longer disappears at the screen edges in some areas.
+- Modern camera in dungeons: the game no longer cuts away the walls next to the camera, which showed the void behind
+  them.
+- Third person camera stops at dungeon walls and before large enemies instead of passing through them; Mega Man's
+  head is hidden when the camera gets inside it.
+- First person against a wall: the view no longer cuts the wall open or loses its sides, and doors in town no longer
+  vanish when you stand right against them.
 
 ### Removed
 - **Invert Y Axis** option (General): nothing in this game read it, so it did nothing.

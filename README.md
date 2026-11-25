@@ -65,16 +65,25 @@ back, while the graphics fixes and mod support stay.
   (work in progress: not every screen has them yet).
 
 ### Camera, aiming and lock-on
-- Free camera in third person, kept out of walls, and a first person view with its own arm and buster. Swap with
-  L3 + R3 (LS + RS on Xbox, C on keyboard).
-- Over-the-shoulder aim with a crosshair; shots go where it points, also while walking or strafing, with a light aim
-  assist that never moves the view by itself.
-- Lock-on in both views aims at the parts of an enemy that take damage and can switch between them; it only picks
-  enemies on screen.
+- Free camera in third person that stops at walls (dungeon walls included) and before large enemies, and a first
+  person view with its own arm and buster that can stand right against a wall without cutting it open. Swap with
+  L3 + R3 (LS + RS on Xbox, C on keyboard). The camera distance button cycles near, normal and far.
+- With the modern camera the game no longer cuts away the walls next to the camera in dungeons.
+- Over-the-shoulder aim with a crosshair; Mega Man raises the buster and walks or strafes while aiming, and shots go
+  where the crosshair points. A light aim assist slows the crosshair over enemies but never moves the view by itself.
+- A hit marker shows when a shot lands.
+- Lock-on in both views aims at the parts of an enemy that take damage and can switch between them (flick the
+  camera stick); it only picks enemies on screen. In first person the stick still fine-tunes the aim around the
+  target.
 
 ### Movement
-- Dodge in the direction you push, sprint, smooth stick turning.
+- Dodge in the direction you push, sprint (with a camera pull-in and a light vignette), smooth stick turning.
 - Dropped zenny and energy are pulled to Mega Man from further away.
+
+### Interface
+- Interaction dots only near things you can use, larger on what the camera points at; people you already talked to
+  fade.
+- A "continue" button in dialogue boxes, drawn for your device.
 
 ### Graphics and widescreen
 - 3x draw distance with remapped fog, the sky at infinity, exact terrain placement at high resolution (no cracks) and
@@ -170,10 +179,10 @@ Controls and menus
 - No aim assist on the third person free aim (only while holding aim).
 
 Camera and view
-- The camera can still pass into level geometry in tight spots.
-- First person: things near the sides of the view disappear (the game's own culling was made for its narrower view),
-  and the view can clip into a wall when standing pressed against it. In town some walls and backgrounds go missing for
-  the same reason.
+- Third person: right next to a large enemy (like the tank) the camera can end up behind it.
+- First person: walking along corridors the view can shift a little (the eye is smoothed against the steps of
+  diagonal walls). In town some walls and backgrounds can go missing (the game's own culling was made for a narrower
+  view).
 - First person: the arm floats in the air while firing.
 - Fog differs between first person (off or subtle) and third person (the game's own) in dungeons.
 
