@@ -11,7 +11,8 @@ the native PC port made with [N64: Recompiled](https://github.com/N64Recomp/N64R
 
 ### [Download the latest release](https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/releases/latest)
 
-**This repository and its releases do not contain the game. You need your own US Mega Man 64 ROM to play.**
+**This repository and its releases do not contain the game. To play, you need a dump of your own Mega Man 64
+cartridge (North American version).**
 
 > **Beta.** Everything was tested piece by piece, but the game has not been played start to finish with it yet.
 > Expect bugs: see [Known issues](#known-issues) and [how to report one](#reporting-a-problem).
@@ -34,14 +35,14 @@ the native PC port made with [N64: Recompiled](https://github.com/N64Recomp/N64R
 - Windows 10 or 11, 64-bit, with a CPU that supports SSE4.1.
 - A GPU with Direct3D 12 (Shader Model 6) or Vulkan 1.2. If the game crashes on startup, update your graphics driver
   first.
-- The US Mega Man 64 ROM in `.z64` format (sha1 `f24fe0aff01aec018e2dd558ec4f076cf328129f`).
+- A dump of your own Mega Man 64 cartridge, North American (US) version.
 
 ## How to install
 
 1. From the [latest release](https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/releases/latest), download
    the `-windows.zip` and, for HD textures, `mm64_hd_textures.rtz`.
 2. Extract the zip to a folder of its own.
-3. Run `MegaMan64Recompiled.exe` and select your ROM.
+3. Run `MegaMan64Recompiled.exe` and, in the launcher, choose your game dump.
 4. HD textures: **drag `mm64_hd_textures.rtz` onto the game window** while you are still in the launcher (mods can't be
    installed once the game has started), or use **Mods → Install Mods**, or copy the file into the `mods` folder. The
    pack starts on.
@@ -65,7 +66,7 @@ back, while the graphics fixes and mod support stay.
 
 ### Camera, aiming and lock-on
 - Free camera in third person, kept out of walls, and a first person view with its own arm and buster. Swap with
-  L3 + R3.
+  L3 + R3 (LS + RS on Xbox, C on keyboard).
 - Over-the-shoulder aim with a crosshair; shots go where it points, also while walking or strafing, with a light aim
   assist that never moves the view by itself.
 - Lock-on in both views aims at the parts of an enemy that take damage and can switch between them; it only picks
@@ -87,21 +88,21 @@ texture packs (`.rtz`) now load and can be turned on or off in the Mods menu, te
 
 ## Controls
 
-| Action | DualSense | Keyboard / mouse |
-|---|---|---|
-| Jump · Interact · Dodge | ✕ · ○ · □ | Space · E · Q |
-| Fire · Special weapon | R2 · R1 | Left click · Middle click / R |
-| Aim · Strafe (hold) | L2 · L1 | Right click · — |
-| Lock-on | R3 | F |
-| Sprint | L3 (toggle) | Shift (hold) |
-| First / third person | L3 + R3 | C |
-| Camera distance · Map · Pause | Create · △ · Options | V · M / Tab · Enter |
-| Menus: confirm · back · page · reset | ○ · ✕ · L1/R1 · △ | Space/E · Backspace · Q/R · Tab |
-| Dialogue: advance · skip ahead | ○ · □ (hold to keep skipping) | Space/E · Backspace |
-| HD texture pack on/off (compare) | — | F8 |
+| Action | DualSense | Xbox | Keyboard / mouse |
+|---|---|---|---|
+| Jump · Interact · Dodge | ✕ · ○ · □ | A · B · X | Space · E · Q |
+| Fire · Special weapon | R2 · R1 | RT · RB | Left click · Middle click / R |
+| Aim · Strafe (hold) | L2 · L1 | LT · LB | Right click · — |
+| Lock-on | R3 | RS | F |
+| Sprint | L3 (toggle) | LS (toggle) | Shift (hold) |
+| First / third person | L3 + R3 | LS + RS | C |
+| Camera distance · Map · Pause | Create · △ · Options | View · Y · Menu | V · M / Tab · Enter |
+| Menus: confirm · back · page · reset | ○ · ✕ · L1/R1 · △ | B · A · LB/RB · Y | Space/E · Backspace · Q/R · Tab |
+| Dialogue: advance · skip ahead | ○ · □ (hold to keep skipping) | B · X (hold) | Space/E · Backspace |
+| HD texture pack on/off (compare) | — | — | F8 |
 
 Shops and the dungeon map use the menu buttons too; on the dungeon map the stick moves the view like a camera.
-Xbox uses the same positions (A, B, X, Y, LB/RB, LT/RT). Everything can be rebound in the controls menu.
+Everything can be rebound in the controls menu.
 
 Options added by this edition: **Definitive Features** (on / off), **Modern Camera** (off / third / first person),
 **Field of View**, **First Person Strafe**, **Fog** (off / subtle) and **Texture Filter** (three-point / bilinear /
@@ -109,8 +110,7 @@ sharp ground).
 
 ## HD texture pack
 
-`mm64_hd_textures.rtz` replaces the game's textures with versions upscaled 4x (8x inside the ship and in the old man's
-scene) using the [4x-Textures-GTAV-rgt-s-dither](https://openmodeldb.info/models/4x-Textures-GTAV-rgt-s-dither) model
+`mm64_hd_textures.rtz` replaces the game's textures with versions upscaled 4x using the [4x-Textures-GTAV-rgt-s-dither](https://openmodeldb.info/models/4x-Textures-GTAV-rgt-s-dither) model
 by Phips (CC-BY-4.0). The dialogue font and the title menu text are sharpened without AI, and the title background is
 extended to 16:9.
 
@@ -122,7 +122,7 @@ extended to 16:9.
 
 #### Where are my saves and settings?
 In `%LOCALAPPDATA%\MegaMan64Recompiled` (paste it in the Explorer address bar): saves in `saves`, settings in the
-`.json` files, mods in `mods`. In [portable mode](#can-i-keep-everything-in-the-game-folder) they are in the game's
+`.json` files, mods in `mods`. In [portable mode](#can-the-game-keep-its-saves-in-its-own-folder) they are in the game's
 folder instead.
 
 #### How do I update without losing my save?
@@ -130,18 +130,22 @@ Extract the new release over the old folder, or to a new one. Saves live in `%LO
 the game folder, so they stay. In portable mode, copy the `saves` folder to the new copy first. Making a backup of
 `saves` before any update never hurts.
 
-#### Can I keep everything in the game folder?
-Yes: create an empty file named `portable.txt` next to `MegaMan64Recompiled.exe`. Saves, settings and mods then go in
-that folder. The game looks for the file in the folder it is started from, so a shortcut must have "Start in" set to
-the game folder.
+#### Can the game keep its saves in its own folder?
+Yes, this is called portable mode. In the game folder, next to `MegaMan64Recompiled.exe`, create an empty text file
+named `portable.txt`. From then on saves, settings and mods are stored in the game folder instead of
+`%LOCALAPPDATA%`, so you can move or back up the whole folder at once, and it stays apart from the original port.
+
+If you open the game from a shortcut, the shortcut's "Start in" field must be the game folder, or the game won't find
+`portable.txt`.
 
 #### I already play the original port. What happens to my saves?
 Both use the same folder (`%LOCALAPPDATA%\MegaMan64Recompiled`), so your saves carry over, and so does your saved button
 layout. To get this edition's controls, open **Options → Controls** and reset to the defaults. Use portable mode to keep
 the two apart.
 
-#### Which ROM do I need?
-The US version, as `.z64` (sha1 above). No other version is supported.
+#### Which version of the game do I need?
+The North American (US) Nintendo 64 version. Other regions aren't supported, and the launcher won't accept a dump that
+doesn't match. `.z64`, `.n64` and `.v64` dumps all work.
 
 #### Can I play it like the original?
 Yes: **Options → General → Definitive Features: Off**. See [An edition, not a mod](#an-edition-not-a-mod).

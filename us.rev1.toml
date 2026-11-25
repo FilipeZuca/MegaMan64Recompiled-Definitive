@@ -383,6 +383,92 @@ text = """
 	}
 """
 
+#Object screen test - the mouse cameras keep close objects whose center projects off screen (object_bounds_pass)
+#The near test before it (depth/4 < 1 << shift, $v0 != 0 skips the object) is passed the same way, inverted
+[[patches.hook]]
+func = "func_8003A2EC_156EC"
+before_vram = 0x8003A410
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		ctx->r4 = savedCtx.r2 == 0;
+		object_bounds_pass(rdram, ctx);
+		uint64_t tooNear = ctx->r2 == 0;
+		*ctx = savedCtx;
+		ctx->r2 = tooNear;
+	}
+"""
+
+[[patches.hook]]
+func = "func_8003AB60_15F60"
+before_vram = 0x8003AC70
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		ctx->r4 = savedCtx.r2 == 0;
+		object_bounds_pass(rdram, ctx);
+		uint64_t tooNear = ctx->r2 == 0;
+		*ctx = savedCtx;
+		ctx->r2 = tooNear;
+	}
+"""
+
+[[patches.hook]]
+func = "func_8003A2EC_156EC"
+before_vram = 0x8003A428
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		ctx->r4 = savedCtx.r2;
+		object_bounds_pass(rdram, ctx);
+		uint64_t inside = ctx->r2;
+		*ctx = savedCtx;
+		ctx->r2 = inside;
+	}
+"""
+
+[[patches.hook]]
+func = "func_8003A2EC_156EC"
+before_vram = 0x8003A440
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		ctx->r4 = savedCtx.r2;
+		object_bounds_pass(rdram, ctx);
+		uint64_t inside = ctx->r2;
+		*ctx = savedCtx;
+		ctx->r2 = inside;
+	}
+"""
+
+[[patches.hook]]
+func = "func_8003AB60_15F60"
+before_vram = 0x8003AC88
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		ctx->r4 = savedCtx.r2;
+		object_bounds_pass(rdram, ctx);
+		uint64_t inside = ctx->r2;
+		*ctx = savedCtx;
+		ctx->r2 = inside;
+	}
+"""
+
+[[patches.hook]]
+func = "func_8003AB60_15F60"
+before_vram = 0x8003ACA0
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		ctx->r4 = savedCtx.r2;
+		object_bounds_pass(rdram, ctx);
+		uint64_t inside = ctx->r2;
+		*ctx = savedCtx;
+		ctx->r2 = inside;
+	}
+"""
+
 #Terrain LOD - optional restore of the game's mid-distance level (gLodRestore in terrain_seams.c)
 [[patches.hook]]
 func = "func_8003912C_1452C"

@@ -3203,6 +3203,20 @@ s32 terrain_wall_force(s32 which, s32 value) {
     return value;
 }
 
+// Object screen test (us.rev1.toml hooks in func_8003A2EC and func_8003AB60): the game skips an object whose center
+// projects outside a band around the screen. Seen from up close (a door next to the first person eye) the center lands
+// far outside it and the whole object vanished. The near test before it (center depth below 1 << shift) also dropped a
+// city door whose origin sat just behind the eye (measured sz/4 = -66). With the mouse cameras both pass; the depth
+// only picks the LOD afterwards, and the GPU clips what is really behind the camera.
+// gDbgObjBounds 0 brings the game's test back (debug, poke.py).
+s32 gDbgObjBounds = 1;
+s32 object_bounds_pass(s32 inside) {
+    if (gDbgObjBounds && sMouseCameraFrames > 0 && (sFirstPersonActive || sFreeCameraActive)) {
+        return 1;
+    }
+    return inside;
+}
+
 s32 gDbgNear = 0; // debug (poke.py): forces this near plane in the mouse camera views, 0 = automatic
 
 bool mouse_camera_adjust_projection(Mtx* projection, u16* perspNorm) {
