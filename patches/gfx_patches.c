@@ -150,16 +150,19 @@ static bool menu_fill_edge_quad(u8* elem) {
 // only in width: the HD pack holds a 16:9 picture squeezed into the 4:3 strips. Scrolling tile backgrounds (pause,
 // Load Data) also grow taller by the same factor from the top, so the pattern keeps its proportions (the bottom goes
 // off screen). Every tile is scaled, not only the ones on the edge: tiles are matched by the texture of the edge
-// ones (PSX style CLUT at +0xE and tpage at +0x16). Vertices: 0 (x0,y0), 1 (x1,y0), 2 (x0,y1), 3 (x1,y1).
+// ones (PSX style CLUT at +0xE and tpage at +0x16) and their height, as the pause menu's list arrow shares the texture
+// and has to stay on its box. Vertices: 0 (x0,y0), 1 (x1,y0), 2 (x0,y1), 3 (x1,y1).
 // Tiles taller than one TMEM load are drawn in chunks placed by texture rows, ignoring the quad's height, so tiles
 // are not scaled here: menu_fill_end scales the texture rectangles func_8002D370 emitted (from sTileDl on).
 static u32 sTileBgTex = 0;
+static s32 sTileBgRows;
 static Gfx* sTileDl;
 static f32 sTileK;
 void menu_fill_quad(u8* elem) {
     f32 k = recomp_get_target_aspect_ratio(4.0f / 3.0f) / (4.0f / 3.0f);
     s16 x0 = *(s16*)(elem + 8), x1 = *(s16*)(elem + 0x10);
     u32 tex = ((u32)*(u16*)(elem + 0xE) << 16) | *(u16*)(elem + 0x16);
+    s32 rows = *(s16*)(elem + 0x1A) - *(s16*)(elem + 10);
     bool title = (x0 == 0 && x1 == 160) || (x0 == 128 && x1 == SCREEN_WIDTH);
     bool edge = x0 <= 0 || x1 >= SCREEN_WIDTH;
     sMenuFill = 0;
@@ -175,8 +178,9 @@ void menu_fill_quad(u8* elem) {
     }
     if (edge) {
         sTileBgTex = tex;
+        sTileBgRows = rows;
     }
-    if (sTileBgTex == 0 || tex != sTileBgTex) {
+    if (sTileBgTex == 0 || tex != sTileBgTex || rows != sTileBgRows) {
         return;
     }
     sMenuFill = 3;
@@ -209,7 +213,9 @@ static void menu_fill_tile_rects(void) {
 // The see-through palette entries of the game's 2D textures hold leftover colours. Drawn 1:1 they never show; scaled up,
 // the texture filter mixes them into the edges (red dots on the title, pink outlines on the opening's clouds). Returns
 // a copy with those entries recoloured: black on the title and its menus, whose background fades into black, otherwise
-// the average of the visible ones. The HD pack finds its pictures by the original palettes, so not while it is on.
+// the average of the visible ones. The HD pack finds its pictures by the original palettes, so not while it is on; the
+// button icon packs do the same with the text font, so its palettes are always left alone.
+#define FONT_PALETTES 0x800B4910u // 16 palettes of 16 colours
 s32 gHdTextures = 0;
 s32 gCleanClut = 1; // live switch (poke.py)
 void* func_800281C8_35C8(s32 size); // Per-frame graphics allocation.
@@ -218,7 +224,7 @@ u16* clean_clut(u16* clut, s32 count) {
     u16 fill = 0;
     u16* copy;
     s32 i;
-    if (!gCleanClut || gHdTextures || clut == NULL) {
+    if (!gCleanClut || gHdTextures || clut == NULL || (u32)clut - FONT_PALETTES < 0x200) {
         return clut;
     }
     for (i = 0; i < count; i++) {

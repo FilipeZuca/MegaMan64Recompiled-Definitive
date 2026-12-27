@@ -17,6 +17,11 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
 - Lock-on: when the target dies, the lock moves on to the next enemy near you, also one just past the edge of the
   screen, and pressing the button at that moment no longer drops it. A distant enemy in line with the camera no longer
   wins over one close by.
+- Lock-on: the lock lets go after about a second when a wall, a cliff or the ground hides the target, for example after
+  falling from a high place. A shorter cover, such as a tree you walk past, keeps it.
+- Button legends are smaller and cleaner: no dark box behind them, a rounded font that matches the keys, a soft outline
+  that keeps them readable on light backgrounds, and clear room between one action and the next.
+- New keyboard and mouse icons: white rounded keys with clear letters, the same family as the controller icons.
 - Third person camera in narrow passages and doorways: it keeps more distance, tilts down and widens the view, so Mega
   Man stays visible instead of the camera ending up inside his head.
 
@@ -36,6 +41,10 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
 - The night scene with the three servbots at the gate no longer flickers. The original game swaps two tints every
   frame, which a CRT blends into one; the scene now uses that blend.
 - The Game Over screen no longer shows a button legend.
+- Lock-on stayed on the little Servbots that jump out of a destroyed tank, which can't be hit. The lock now ignores
+  them and anything else that shots go through.
+- The green arrow of the item lists in the pause menu sits on its box again in widescreen, instead of over the button
+  legend.
 - Red dots on the title screen and pink outlines on the opening's clouds without the HD texture pack.
 
 ## [0.2.0-beta] - 2026-12-27

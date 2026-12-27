@@ -339,6 +339,13 @@ static void focus_point(u8* actor, s32 fallbackHeight, s32* out) {
     out[2] = *(s16*)(actor + 0x18);
 }
 
+// False for what a shot goes through: a Servbot thrown out of its tank keeps the tank's slot, alive but untouchable.
+static bool actor_hittable(u8* actor) {
+    FocusPart parts[FOCUS_PARTS_MAX];
+    s32 largest;
+    return actor_focus_parts(actor, parts, &largest) > 0;
+}
+
 static s32 actor_center_y(u8* actor, s32 fallbackHeight) {
     s32 point[3];
     focus_point(actor, fallbackHeight, point);
@@ -353,12 +360,11 @@ static u8* focus_pick_side(u8* player, s32 cameraYaw, s32 side);
 s32 func_8003F780_1AB80(s16* a, s16* b, void* out, s32 mask);
 #define FOCUS_SIGHT_STEP 24 // point tests, so walls thinner than this could be missed
 
-// True when no level collision lies between Mega Man's chest and the point, so enemies in other rooms are ignored.
-static bool focus_line_clear(u8* player, s32* point3) {
-    s32 x0 = PLAYER_POS_X(player), y0 = PLAYER_POS_Y(player) - FOCUS_TARGET_HEIGHT, z0 = PLAYER_POS_Z(player);
+// True when no level collision lies between the two points.
+static bool focus_sight_clear(s32 x0, s32 y0, s32 z0, s32* point3) {
     s32 dx = point3[0] - x0, dy = point3[1] - y0;
     s32 dz = point3[2] - z0;
-    s32 length = func_80032424_D824(dx * dx + dz * dz);
+    s32 length = func_80032424_D824(dx * dx + dy * dy + dz * dz);
     s32 t;
     s16 point[4]; // The collision test reads 8 bytes per point.
 
@@ -372,6 +378,16 @@ static bool focus_line_clear(u8* player, s32* point3) {
         }
     }
     return TRUE;
+}
+
+// The same from Mega Man's chest, so enemies in other rooms are ignored.
+static bool focus_line_clear(u8* player, s32* point3) {
+    return focus_sight_clear(PLAYER_POS_X(player), PLAYER_POS_Y(player) - FOCUS_TARGET_HEIGHT, PLAYER_POS_Z(player), point3);
+}
+
+// The same from the camera.
+static bool focus_camera_clear(s32* point3) {
+    return focus_sight_clear(D_802043E0_1DF7E0.x, D_802043E0_1DF7E0.y, D_802043E0_1DF7E0.z, point3);
 }
 
 // True when the point is inside the last gameplay frame's view (a little in from the edges), so the lock-on only takes
@@ -424,7 +440,7 @@ static u8* focus_pick_side_ex(u8* player, s32 cameraYaw, s32 side, bool onScreen
             // not required: the eye tower robots in the ruins (type 0x02) keep it clear. Anything with a talk handler
             // at +0x10 is an NPC or a prop (type 0x35 in the ruins never changes when shot).
             if ((actor[0] & actor[6] & 2) == 0 ||
-                (l == 0 && *(u32*)(actor + 0x10) != 0) || actor == sFocusTarget) {
+                (l == 0 && *(u32*)(actor + 0x10) != 0) || actor == sFocusTarget || !actor_hittable(actor)) {
                 continue;
             }
             dx = *(s16*)(actor + 0x14) - PLAYER_POS_X(player);
@@ -1367,10 +1383,6 @@ static u8* focus_pick_ray(u8* player, s32* part) {
                 continue;
             }
             count = actor_focus_parts(actor, parts, &largest);
-            if (count == 0) { // no spheres this frame: one point, as before
-                focus_point(actor, FOCUS_TARGET_HEIGHT, parts[0].pos);
-                count = 1;
-            }
             for (p = 0; p < count; p++) {
                 float ex = parts[p].pos[0] - sAimRayCam[0];
                 float ey = parts[p].pos[1] - sAimRayCam[1];
@@ -1403,8 +1415,10 @@ static u8* sFocusAdjustFor;       // target the offset belongs to (NULL = not lo
 static float sFocusOffYaw, sFocusOffPitch, sFocusBasePitch;
 static s32 sFocusBaseYaw;         // Mega Man's yaw facing the target, eased like before; the offset adds to it
 
-// R3 / F toggles the lock-on, in either view; it ends when the target leaves the buster's reach. When the target dies
-// it moves to the next enemy in view and close by, if one shows up within FOCUS_NEXT_FRAMES.
+// R3 / F toggles the lock-on, in either view; it ends when the target leaves the buster's reach or stays hidden behind
+// the level from both Mega Man and the camera. When the target dies (or can't be hit any more) it moves to the next enemy
+// in view and close by, if one shows up within FOCUS_NEXT_FRAMES.
+#define FOCUS_LOST_FRAMES 30      // out of sight or untouchable this long (1 s) ends the lock; less is a pillar or a flinch
 #define FOCUS_NEXT_FRAMES 20
 #define FOCUS_NEXT_KEEP 15        // a press this soon after such a move meant "lock the next one": it keeps the lock
 #define FOCUS_NEXT_REACH(shot) ((shot) * 3 / 2)
@@ -1415,16 +1429,25 @@ static void focus_handle_presses(u8* player, s32 cameraYaw) {
     static u8* tracked = NULL; // the target of the last frame, its type and place
     static u16 trackedType;
     static s16 trackedX, trackedZ;
-    static s32 next = 0, keep = 0;
+    static s32 next = 0, keep = 0, hidden = 0, untouchable = 0;
     s32 presses = recomp_get_focus_presses() + gDbgFocusPress;
     gDbgFocusPress = 0;
     if (sFocusTarget != NULL && sFocusTarget == tracked) {
         s32 dx = *(s16*)(tracked + 0x14) - trackedX, dz = *(s16*)(tracked + 0x18) - trackedZ;
-        if ((tracked[0] & 2) == 0 || *(u16*)(tracked + 2) != trackedType || dx * dx + dz * dz > FOCUS_JUMP * FOCUS_JUMP) {
+        s32 point[3];
+        focus_point(tracked, FOCUS_TARGET_HEIGHT, point);
+        hidden = focus_line_clear(player, point) || focus_camera_clear(point) ? 0 : hidden + 1;
+        untouchable = actor_hittable(tracked) ? 0 : untouchable + 1;
+        if ((tracked[0] & 2) == 0 || *(u16*)(tracked + 2) != trackedType || dx * dx + dz * dz > FOCUS_JUMP * FOCUS_JUMP ||
+            untouchable > FOCUS_LOST_FRAMES) {
             sFocusTarget = NULL;
             sFocusPart = -1;
             next = FOCUS_NEXT_FRAMES;
+        } else if (hidden > FOCUS_LOST_FRAMES) {
+            sFocusTarget = NULL;
         }
+    } else {
+        hidden = untouchable = 0;
     }
     if (sFocusTarget == NULL && next > 0) {
         u8* near = focus_pick_side(player, cameraYaw, 0);
@@ -3755,36 +3778,6 @@ static void sprint_vignette_draw(void) {
 }
 
 // Draws a small ring and dot at the center of the screen.
-// 3x5 pixel font for button letters: each glyph is 5 rows of 3 bits (bit 2 = left column).
-static const u8 sGlyphFont[36][5] = {
-    { 2, 5, 7, 5, 5 }, { 6, 5, 6, 5, 6 }, { 3, 4, 4, 4, 3 }, { 6, 5, 5, 5, 6 }, { 7, 4, 6, 4, 7 }, { 7, 4, 6, 4, 4 },
-    { 3, 4, 5, 5, 3 }, { 5, 5, 7, 5, 5 }, { 7, 2, 2, 2, 7 }, { 1, 1, 1, 5, 2 }, { 5, 5, 6, 5, 5 }, { 4, 4, 4, 4, 7 },
-    { 5, 7, 7, 5, 5 }, { 6, 5, 5, 5, 5 }, { 2, 5, 5, 5, 2 }, { 6, 5, 6, 4, 4 }, { 2, 5, 5, 6, 3 }, { 6, 5, 6, 5, 5 },
-    { 3, 4, 2, 1, 6 }, { 7, 2, 2, 2, 2 }, { 5, 5, 5, 5, 7 }, { 5, 5, 5, 5, 2 }, { 5, 5, 7, 7, 5 }, { 5, 5, 2, 5, 5 },
-    { 5, 5, 2, 2, 2 }, { 7, 1, 2, 4, 7 }, { 2, 5, 5, 5, 2 }, { 2, 6, 2, 2, 7 }, { 6, 1, 2, 4, 7 }, { 6, 1, 2, 1, 6 },
-    { 5, 5, 7, 1, 1 }, { 7, 4, 6, 1, 6 }, { 3, 4, 6, 5, 2 }, { 7, 1, 2, 2, 2 }, { 2, 5, 2, 5, 2 }, { 2, 5, 3, 1, 6 },
-};
-
-static void glyph_char(s32 x, s32 y, char ch, u8 r, u8 g, u8 b, u8 a) {
-    s32 index, row, col;
-    if (ch >= 'A' && ch <= 'Z') {
-        index = ch - 'A';
-    } else if (ch >= '0' && ch <= '9') {
-        index = 26 + ch - '0';
-    } else {
-        // Anything else (Space, Enter...): a small bar.
-        draw_rect(x - 1, y + 2, x + 4, y + 3, r, g, b, a);
-        return;
-    }
-    for (row = 0; row < 5; row++) {
-        for (col = 0; col < 3; col++) {
-            if (sGlyphFont[index][row] & (4 >> col)) {
-                draw_rect(x + col, y + row, x + col + 1, y + row + 1, r, g, b, a);
-            }
-        }
-    }
-}
-
 // Sky scroll speed. Each sky layer scrolls by the camera yaw times a per layer rate that matched the original 4:3 view.
 // Stretched to widescreen and seen through a different field of view, the sky slid against the world (nearly twice
 // as fast), which looked like it moved the wrong way. The yaw the sky update reads (func_80037F78, us.rev1.toml hook)
@@ -3912,40 +3905,36 @@ void sky_zoom_rect(u32* f1) {
     f1[1] = ((u32)dsdx << 16) | ((u32)dtdy & 0xFFFF);
 }
 
-// Quarter-pixel rectangle (1280x960 coordinates, 10.2 fixed-point in G_FILLRECT) for crisp high-res UI icons.
-static void draw_rect_q(s32 ulx4, s32 uly4, s32 lrx4, s32 lry4, u8 r, u8 g, u8 b, u8 a) {
-    Gfx* pkt;
-    if (ulx4 < 0) ulx4 = 0;
-    if (uly4 < 0) uly4 = 0;
-    if (lrx4 <= ulx4 || lry4 <= uly4) return;
-    gDPSetPrimColor(D_801A90F0_1844F0++, 0, 0, r, g, b, a);
-    pkt = D_801A90F0_1844F0++;
-    pkt->words.w0 = (0xF6u << 24) | (((u32)lrx4 & 0xFFFu) << 12) | ((u32)lry4 & 0xFFFu);
-    pkt->words.w1 = (((u32)ulx4 & 0xFFFu) << 12) | ((u32)uly4 & 0xFFFu);
-}
-
 #include "pad_glyph_tex.h"
+#include "key_cap_tex.h"
+
+// Copies a texture of the patch into the frame's graphics heap, so the RDP reads it from the game's RDRAM.
+static u32* frame_texture(const u32* src, u32 bytes) {
+    volatile u32* tex = (volatile u32*)func_800281C8_35C8(bytes); // volatile: a plain loop becomes a memcpy call, which the patches don't have
+    u32 i;
+    if (tex != NULL) {
+        for (i = 0; i < bytes / 4; i++) {
+            tex[i] = src[i];
+        }
+    }
+    return (u32*)tex;
+}
 
 // Pad button glyph for the mod's legends and the dialogue "continue" prompt: a 16x16 texture per device and SDL button
 // (0 south, 1 east, 2 west, 3 north, 4 back, 5 guide, 6 start, 7/8 sticks, 9/10 shoulders, 11-14 d-pad), drawn from
 // the same designs as the game-text icons (texturas/prompt_glyphs.py, which writes pad_glyph_tex.h). The active
-// device's prompt pack replaces it with the 96x96 drawing; without the pack the 16x16 one shows. Copied into the
-// frame's graphics heap so the RDP reads it from the game's RDRAM like any other texture. Leaves the combiner on
-// G_CC_PRIMITIVE for the plain rectangles the callers draw next.
-static void draw_pad_glyph(s32 cx, s32 cy, bool sony, bool dualsense, s32 button, u8 alpha) {
+// device's prompt pack replaces it with the 96x96 drawing; without the pack the 16x16 one shows. Centered on cx, cy;
+// these and the size are in quarter pixels, like everything in the legends.
+static void draw_pad_glyph(s32 cx, s32 cy, s32 size, bool sony, bool dualsense, s32 button, u8 alpha) {
     s32 look = sony ? (dualsense ? 0 : 1) : 2;
-    volatile u32* tex; // volatile: a plain loop becomes a memcpy call, which the patches don't have
-    s32 i;
+    u32* tex;
 
     if (button < 0 || button > 14) {
         button = 5; // not a known button: plain round button
     }
-    tex = (volatile u32*)func_800281C8_35C8(sizeof(sPadGlyphTex[0][0]));
+    tex = frame_texture(sPadGlyphTex[look][button], sizeof(sPadGlyphTex[0][0]));
     if (tex == NULL) {
         return;
-    }
-    for (i = 0; i < 256; i++) {
-        tex[i] = sPadGlyphTex[look][button][i];
     }
     gDPPipeSync(D_801A90F0_1844F0++);
     gDPSetTextureLUT(D_801A90F0_1844F0++, G_TT_NONE);
@@ -3955,10 +3944,8 @@ static void draw_pad_glyph(s32 cx, s32 cy, bool sony, bool dualsense, s32 button
     gDPSetPrimColor(D_801A90F0_1844F0++, 0, 0, 255, 255, 255, alpha);
     gDPLoadTextureBlock(D_801A90F0_1844F0++, tex, G_IM_FMT_RGBA, G_IM_SIZ_32b, 16, 16, 0, G_TX_NOMIRROR | G_TX_CLAMP,
                         G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
-    gSPTextureRectangle(D_801A90F0_1844F0++, (cx - 8) * 4, (cy - 8) * 4, (cx + 8) * 4, (cy + 8) * 4, G_TX_RENDERTILE, 0, 0,
-                        1 << 10, 1 << 10);
-    gDPPipeSync(D_801A90F0_1844F0++);
-    gDPSetCombineMode(D_801A90F0_1844F0++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    gSPTextureRectangle(D_801A90F0_1844F0++, cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2, G_TX_RENDERTILE,
+                        0, 0, 16 * 4096 / size, 16 * 4096 / size);
 }
 
 // Live (poke.py): frames left to draw every legend glyph of every device at the top of the screen, so the texture dump
@@ -3977,71 +3964,181 @@ static void glyph_sheet_draw(void) {
     gEXSetRectAspect(D_801A90F0_1844F0++, G_EX_ASPECT_AUTO);
     for (look = 0; look < 3; look++) {
         for (b = 0; b < 15; b++) {
-            draw_pad_glyph(30 + b * 18, 30 + look * 20, look < 2, look == 0, b, 255);
+            draw_pad_glyph((30 + b * 18) * 4, (30 + look * 20) * 4, 64, look < 2, look == 0, b, 255);
         }
     }
     gDPPipeSync(D_801A90F0_1844F0++);
 }
 
-static s32 glyph_text(s32 x, s32 y, const char* text, u8 a) {
-    for (; *text != 0; text++, x += 4) {
-        if (*text != ' ') {
-            glyph_char(x, y, *text, 235, 235, 240, a);
+// Rectangle of the loaded texture at any quarter pixel, step texels per pixel (1024 = 1). RT64 moves the picture inside
+// a rectangle that starts between two pixels, so it starts on a whole one and the texture takes the rest of the offset
+// (the textures drawn with it have clear borders).
+static void draw_texture_at(s32 x, s32 y, s32 w, s32 h, s32 step) {
+    gSPTextureRectangle(D_801A90F0_1844F0++, x & ~3, y & ~3, (x + w + 3) & ~3, (y + h + 3) & ~3, G_TX_RENDERTILE,
+                        -((x & 3) * step / 128), -((y & 3) * step / 128), step, step);
+}
+
+// A key cap with its label (A-Z, 0-9), the same on menus and dialogue prompts. Drawn from 64 texels, so it stays
+// sharp at high resolutions; long names stretch the middle of the cap. Returns the x after it.
+#define KEY_SIZE 36 // quarter pixels; its top and bottom have to land on whole ones
+#define KEY_CAP_TEXELS (64 * 4096 / KEY_SIZE)
+#define KEY_LETTER_TEXELS(label) (((label)[1] == 0 ? 63 : 84) * 4096 / KEY_SIZE) // per pixel, 1024 = 1: names are written smaller
+static s32 key_letter(char c) { // -1: no drawing for it (the key stays blank)
+    return c >= 'A' && c <= 'Z' ? c - 'A' : c >= '0' && c <= '9' ? 26 + c - '0' : -1;
+}
+
+static s32 key_label_width(const char* label) {
+    s32 texels = 0;
+    const char* c;
+    for (c = label; *c != 0; c++) {
+        texels += key_letter(*c) >= 0 ? sKeyLetterAdvance[key_letter(*c)] : 0;
+    }
+    return texels * 4096 / KEY_LETTER_TEXELS(label);
+}
+
+static s32 key_cap_width(const char* label) {
+    return label[1] == 0 ? KEY_SIZE : (key_label_width(label) + KEY_SIZE / 2 + 3) & ~3;
+}
+
+static s32 draw_key_cap(s32 x, s32 cy, const char* label, u8 alpha) {
+    s32 step = KEY_LETTER_TEXELS(label), w = key_cap_width(label), half = KEY_SIZE / 2, end = half & ~3;
+    s32 start = x + (w - key_label_width(label)) / 2, pen = -2; // pen: texels from there to the letter's cell
+    u32* tex = frame_texture(sKeyCapTex, sizeof(sKeyCapTex));
+    if (tex == NULL) {
+        return x + w;
+    }
+    gDPPipeSync(D_801A90F0_1844F0++);
+    gDPSetTextureLUT(D_801A90F0_1844F0++, G_TT_NONE);
+    gDPSetTexturePersp(D_801A90F0_1844F0++, G_TP_NONE);
+    gDPSetTextureFilter(D_801A90F0_1844F0++, G_TF_BILERP);
+    gDPSetCombineMode(D_801A90F0_1844F0++, G_CC_MODULATEIA_PRIM, G_CC_MODULATEIA_PRIM);
+    gDPSetPrimColor(D_801A90F0_1844F0++, 0, 0, 255, 255, 255, alpha);
+    gDPLoadTextureBlock(D_801A90F0_1844F0++, tex, G_IM_FMT_IA, G_IM_SIZ_8b, 64, 64, 0, G_TX_NOMIRROR | G_TX_CLAMP,
+                        G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+    // The two ends, on whole pixels, and between them the middle column stretched.
+    gSPTextureRectangle(D_801A90F0_1844F0++, x, cy - half, x + end, cy + half, G_TX_RENDERTILE, 0, 0, KEY_CAP_TEXELS,
+                        KEY_CAP_TEXELS);
+    gSPTextureRectangle(D_801A90F0_1844F0++, x + end, cy - half, x + w - end, cy + half, G_TX_RENDERTILE, 32 << 5, 0, 0,
+                        KEY_CAP_TEXELS);
+    gSPTextureRectangle(D_801A90F0_1844F0++, x + w - end, cy - half, x + w, cy + half, G_TX_RENDERTILE,
+                        (64 << 5) - end * KEY_CAP_TEXELS / 128, 0, KEY_CAP_TEXELS, KEY_CAP_TEXELS);
+
+    gDPPipeSync(D_801A90F0_1844F0++);
+    gDPSetCombineLERP(D_801A90F0_1844F0++, 0, 0, 0, PRIMITIVE, TEXEL0, 0, PRIMITIVE, 0, 0, 0, 0, PRIMITIVE, TEXEL0, 0,
+                      PRIMITIVE, 0);
+    gDPSetPrimColor(D_801A90F0_1844F0++, 0, 0, 30, 34, 46, alpha);
+    for (; *label != 0; label++) {
+        s32 index = key_letter(*label);
+        s32 left = start + (pen * 4096 + (pen < 0 ? -step : step) / 2) / step;
+        // Letters are 35 texels tall and stand on row 41; the cap's face is centered a little above its middle.
+        s32 top = cy - KEY_SIZE / 28 - (41 - 17) * 4096 / step;
+        tex = index >= 0 ? frame_texture(sKeyLetterTex[index], sizeof(sKeyLetterTex[0])) : NULL;
+        if (tex == NULL) {
+            break;
         }
+        gDPLoadTextureBlock_4b(D_801A90F0_1844F0++, tex, G_IM_FMT_I, 64, 48, 0, G_TX_NOMIRROR | G_TX_CLAMP,
+                               G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+        draw_texture_at(left, top, 64 * 4096 / step, 48 * 4096 / step, step);
+        pen += sKeyLetterAdvance[index];
+    }
+    return x + w;
+}
+
+// What a button does, one of the drawn words (LEGEND_CONFIRM...). Soft dark copies around it keep it readable on any
+// background without a box behind it. Returns the x after it.
+#define LEGEND_WORD_TEXELS (6 * 1024) // per pixel, 1024 = 1
+static s32 draw_legend_word(s32 x, s32 cy, s32 word, u8 alpha) {
+    static const s8 around[5][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 }, { 0, 0 } };
+    const s32 step = LEGEND_WORD_TEXELS;
+    s32 i;
+    u32* tex = frame_texture(sLegendWordTex[word], sizeof(sLegendWordTex[0]));
+    if (tex != NULL) {
+        gDPPipeSync(D_801A90F0_1844F0++);
+        gDPSetTextureLUT(D_801A90F0_1844F0++, G_TT_NONE);
+        gDPSetTexturePersp(D_801A90F0_1844F0++, G_TP_NONE);
+        gDPSetTextureFilter(D_801A90F0_1844F0++, G_TF_BILERP);
+        gDPSetCombineLERP(D_801A90F0_1844F0++, 0, 0, 0, PRIMITIVE, TEXEL0, 0, PRIMITIVE, 0, 0, 0, 0, PRIMITIVE, TEXEL0, 0,
+                          PRIMITIVE, 0);
+        gDPLoadTextureBlock_4b(D_801A90F0_1844F0++, tex, G_IM_FMT_I, 160, 48, 0, G_TX_NOMIRROR | G_TX_CLAMP,
+                               G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+        for (i = 0; i < 5; i++) {
+            // Capitals are 30 texels tall and stand on row 36: their middle goes on cy.
+            s32 left = x - 2 * 4096 / step + around[i][0] * 2, top = cy - 21 * 4096 / step + around[i][1] * 2;
+            if (i < 4) {
+                gDPSetPrimColor(D_801A90F0_1844F0++, 0, 0, 10, 12, 24, alpha * 160 / 255);
+            } else {
+                gDPSetPrimColor(D_801A90F0_1844F0++, 0, 0, 244, 246, 250, alpha);
+            }
+            draw_texture_at(left, top, 160 * 4096 / step, 48 * 4096 / step, step);
+        }
+    }
+    return x + sLegendWordWidth[word] * 4096 / step;
+}
+
+// Button legend across all menus, maps, shops, title/save screens and dialogue boxes.
+#define MENU_LEGEND_Y 918 // quarter pixels
+extern s8 D_801BC3E8_1977E8; // game state: 3 playing, 4 pause menu, 9 Game Over
+#define PAUSE_PAGE_OPEN (*(volatile u8*)0x801D8934 != 0) // the second window, the title bar over an items page
+typedef struct {
+    s32 pad[2];
+    const char* key[2];
+    s32 word;
+} LegendItem;
+
+// One row: each entry is its buttons followed by what they do, with a wider gap between entries than inside one.
+// Returns the x after the row; draw = FALSE only measures.
+#define LEGEND_BUTTON_GAP 4
+#define LEGEND_TEXT_GAP 9
+#define LEGEND_ITEM_GAP 52
+static s32 legend_row(const LegendItem* list, s32 count, s32 x, s32 style, u8 alpha, bool draw) {
+    bool keyboard = (style & 0xFF) == 2, sony = (style & 0xFF) == 0, dualsense = ((style >> 24) & 1) != 0;
+    s32 i, k;
+    for (i = 0; i < count; i++) {
+        x = i > 0 ? (x + LEGEND_ITEM_GAP) & ~3 : x; // buttons start on whole pixels
+        for (k = 0; k < 2; k++) {
+            if (keyboard && list[i].key[k] != NULL) {
+                x += k > 0 ? LEGEND_BUTTON_GAP : 0;
+                x = draw ? draw_key_cap(x, MENU_LEGEND_Y, list[i].key[k], alpha) : x + key_cap_width(list[i].key[k]);
+            } else if (!keyboard && list[i].pad[k] >= 0) {
+                x += k > 0 ? LEGEND_BUTTON_GAP : 0;
+                if (draw) {
+                    draw_pad_glyph(x + KEY_SIZE / 2, MENU_LEGEND_Y, KEY_SIZE + 8, sony, dualsense, list[i].pad[k], alpha);
+                }
+                x += KEY_SIZE;
+            }
+        }
+        x += LEGEND_TEXT_GAP;
+        x = draw ? draw_legend_word(x, MENU_LEGEND_Y, list[i].word, alpha)
+                 : x + sLegendWordWidth[list[i].word] * 4096 / LEGEND_WORD_TEXELS;
     }
     return x;
 }
 
-// A key cap with its label, consistent across PC menus and dialogue prompts; returns the x after it.
-static s32 draw_key_cap(s32 x, s32 cy, const char* label, u8 alpha) {
-    s32 w = 0;
-    const char* c;
-    for (c = label; *c != 0; c++) {
-        w += 4;
-    }
-    draw_rect_q(x * 4, (cy - 6) * 4, (x + w + 6) * 4, (cy + 7) * 4, 14, 16, 22, (u8)(alpha * 4 / 5));
-    draw_rect_q((x + 1) * 4, (cy - 5) * 4, (x + w + 5) * 4, (cy + 6) * 4, 210, 216, 228, alpha);
-    draw_rect_q((x + 2) * 4 - 2, (cy - 4) * 4 - 2, (x + w + 4) * 4 + 2, (cy + 4) * 4 + 2, 44, 48, 58, alpha);
-    for (c = label; *c != 0; c++) {
-        glyph_char(x + 3 + (s32)(c - label) * 4, cy - 2, *c, 255, 255, 255, alpha);
-    }
-    return x + w + 7;
-}
-
-// Button legend across all menus, maps, shops, title/save screens and dialogue boxes.
-#define MENU_LEGEND_Y 229
-extern s8 D_801BC3E8_1977E8; // game state: 3 playing, 4 pause menu, 9 Game Over
-#define PAUSE_PAGE_OPEN (*(volatile u8*)0x801D8934 != 0) // the second window, the title bar over an items page
 static void menu_legend_draw(void) {
-    struct Item { s32 pad[2]; const char* key[2]; const char* text; };
     // pad: SDL button (0 south, 1 east, 2 west, 3 north, 6 start, 9/10 shoulders, -1 none); draw_pad_glyph labels it.
-    static const struct Item pauseItems[] = {
-        { { 1, -1 }, { "E", NULL }, "CONFIRM" },
-        { { 0, -1 }, { "Q", NULL }, "BACK" },
-        { { 3, -1 }, { "TAB", NULL }, "RESET" },
-        { { 9, 10 }, { "R", NULL }, "PAGE" }, // last: left out of the top menu, which has no pages
+    static const LegendItem pauseItems[] = {
+        { { 1, -1 }, { "E", NULL }, LEGEND_CONFIRM },
+        { { 0, -1 }, { "Q", NULL }, LEGEND_BACK },
+        { { 3, -1 }, { "TAB", NULL }, LEGEND_RESET },
+        { { 9, 10 }, { "R", NULL }, LEGEND_PAGE }, // last: left out of the top menu, which has no pages
     };
-    static const struct Item mapItems[] = {
-        { { 3, 0 }, { "TAB", "Q" }, "CLOSE" },
+    static const LegendItem mapItems[] = {
+        { { 3, 0 }, { "TAB", "Q" }, LEGEND_CLOSE },
     };
-    static const struct Item titleStartItems[] = {
-        { { 6, -1 }, { "ENTER", NULL }, "START" },
+    static const LegendItem titleStartItems[] = {
+        { { 6, -1 }, { "ENTER", NULL }, LEGEND_START },
     };
-    static const struct Item shopItems[] = {
-        { { 1, -1 }, { "E", "SPACE" }, "CONFIRM" },
-        { { 0, -1 }, { "Q", NULL }, "BACK" },
+    static const LegendItem shopItems[] = {
+        { { 1, -1 }, { "E", "SPACE" }, LEGEND_CONFIRM },
+        { { 0, -1 }, { "Q", NULL }, LEGEND_BACK },
     };
-    static const struct Item dialogItems[] = {
-        { { 2, -1 }, { "SPACE", NULL }, "SKIP" },
+    static const LegendItem dialogItems[] = {
+        { { 2, -1 }, { "SPACE", NULL }, LEGEND_SKIP },
     };
     u8* player = D_802049B0_1DFDB0;
-    const struct Item* list = NULL;
+    const LegendItem* list = NULL;
     s32 count = 0;
-    s32 fullStyle = recomp_get_prompt_style();
-    s32 style = fullStyle & 0xFF;
-    bool keyboard = style == 2, sony = style == 0, dualsense = ((fullStyle >> 24) & 1) != 0;
-    s32 x, w, i, k;
-    u8 alpha = 235;
+    s32 style = recomp_get_prompt_style();
 
     // Game Over takes no buttons. Its state stays set on the title that follows, so tell them apart by the main task.
     if (!gModernPad || (D_801BC3E8_1977E8 == 9 && *(volatile u32*)0x801BBAF0 != 0x8005D240)) {
@@ -4069,54 +4166,14 @@ static void menu_legend_draw(void) {
         return;
     }
 
-    // Width of the row with the same advances as the drawing below, so row and box are centred on the screen.
-    w = 0;
-    for (i = 0; i < count; i++) {
-        for (k = 0; k < 2; k++) {
-            if (keyboard) {
-                if (list[i].key[k] != NULL) {
-                    const char* c;
-                    for (c = list[i].key[k]; *c != 0; c++) {
-                        w += 4;
-                    }
-                    w += 8;
-                }
-            } else if (list[i].pad[k] >= 0) {
-                w += 15;
-            }
-        }
-        {
-            const char* c;
-            for (c = list[i].text; *c != 0; c++) {
-                w += 4;
-            }
-        }
-        w += 2 + 8;
-    }
-    w -= 9; // no gap after the last label, whose last letter is 3 pixels wide
-    x = (SCREEN_WIDTH - w) / 2;
-
     gDPPipeSync(D_801A90F0_1844F0++);
     gDPSetScissor(D_801A90F0_1844F0++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
     gDPSetCycleType(D_801A90F0_1844F0++, G_CYC_1CYCLE);
     gDPSetRenderMode(D_801A90F0_1844F0++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
-    gDPSetCombineMode(D_801A90F0_1844F0++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
     gEXSetRectAspect(D_801A90F0_1844F0++, G_EX_ASPECT_AUTO);
-    draw_rect_q((x - 8) * 4, (MENU_LEGEND_Y - 9) * 4, (x + w + 8) * 4, (MENU_LEGEND_Y + 9) * 4, 8, 10, 24, 175);
-    for (i = 0; i < count; i++) {
-        for (k = 0; k < 2; k++) {
-            if (keyboard) {
-                if (list[i].key[k] != NULL) {
-                    x = draw_key_cap(x, MENU_LEGEND_Y, list[i].key[k], alpha) + 1;
-                }
-            } else if (list[i].pad[k] >= 0) {
-                draw_pad_glyph(x + 6, MENU_LEGEND_Y, sony, dualsense, list[i].pad[k], alpha);
-                x += 15;
-            }
-        }
-        x = glyph_text(x + 2, MENU_LEGEND_Y - 2, list[i].text, alpha) + 8;
-    }
+    legend_row(list, count, ((SCREEN_WIDTH * 4 - legend_row(list, count, 0, style, 255, FALSE)) / 2) & ~3, style, 255, TRUE);
     gDPPipeSync(D_801A90F0_1844F0++);
+    gDPSetTextureLUT(D_801A90F0_1844F0++, G_TT_NONE);
 }
 
 // Dialogue "continue" prompt: while any text box (NPC, tutorial or sign) has finished typing and waits for the player,
@@ -4153,12 +4210,12 @@ static void dialog_prompt_draw(void) {
         key[0] = (char)((style >> 8) & 0xFF);
         if (key[0] == 0) key[0] = 'E';
         key[1] = 0;
-        draw_key_cap(cx - 5, cy, key, alpha);
+        draw_key_cap(cx * 4 + 2 - KEY_SIZE / 2, cy * 4 + 2, key, alpha);
     } else {
         s32 button = (style >> 16) & 0xFF;
         bool sony = (style & 0xFF) == 0;
         bool dualsense = ((style >> 24) & 1) != 0;
-        draw_pad_glyph(cx, cy, sony, dualsense, button, alpha);
+        draw_pad_glyph(cx * 4 + 2, cy * 4 + 2, KEY_SIZE + 8, sony, dualsense, button, alpha);
     }
     gDPPipeSync(D_801A90F0_1844F0++);
 }
