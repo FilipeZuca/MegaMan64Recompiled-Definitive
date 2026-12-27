@@ -9,8 +9,10 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
 
 ## [Unreleased]
 
+## [0.2.0-beta] - 2026-12-27
+
 ### Added
-- **HD texture pack** (pack version 0.4.11), its own download in each release and on as soon as it is installed (drag
+- **HD texture pack** (pack version 0.4.13), its own download in each release and on as soon as it is installed (drag
   it onto the game window in the launcher, use Mods → Install Mods or copy it into `mods`): the game's textures
   upscaled 4x with the RGT-S model by Phips (CC-BY-4.0), 8x inside the ship and in the old man's scene, the dialogue font and the title menu
   text sharpened without AI, and a full 16:9 title background. Turn it off in the Mods menu or with F8.
@@ -27,6 +29,8 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
   and the scrolling backgrounds of the pause and Load Data screens.
 
 ### Changed
+- The release zip comes in portable mode (`portable.txt`): saves, settings and mods stay in the game folder. Coming from
+  v0.1.0, copy your `saves` folder from `%LOCALAPPDATA%\MegaMan64Recompiled` first.
 - **Definitive Features: Off** also brings back the classic button mapping on controller and keyboard (your modern
   layout stays saved) and the game's original button icons.
 - Shops and the dungeon map use the menu buttons (Circle confirms, Cross goes back). On the dungeon map the stick
@@ -46,6 +50,8 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
   head is hidden when the camera gets inside it.
 - First person against a wall: the view no longer cuts the wall open or loses its sides, and doors in town no longer
   vanish when you stand right against them.
+- First person: the arm no longer floats in the air when you punch in town or fire while jumping on the move.
+- Thin lines on the ground where the sky showed through are gone: flat ground pieces now meet exactly at every height.
 
 ### Removed
 - **Invert Y Axis** option (General): nothing in this game read it, so it did nothing.
@@ -60,5 +66,6 @@ over-the-shoulder aim, shots to the crosshair and lock-on; directional dodge and
 infinity, exact terrain at high resolution, texture filter option; working mod menu (`.nrm` mods and `.rtz` texture
 packs); **Definitive Features** switch to play like the base port.
 
-[Unreleased]: https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/compare/v0.1.0-beta...HEAD
+[Unreleased]: https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/compare/v0.2.0-beta...HEAD
+[0.2.0-beta]: https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/compare/v0.1.0-beta...v0.2.0-beta
 [0.1.0-beta]: https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/releases/tag/v0.1.0-beta
