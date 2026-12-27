@@ -678,6 +678,7 @@ int main(int argc, char** argv) {
     REGISTER_FUNC(recomp_get_texture_filter);
     REGISTER_FUNC(recomp_set_pad_menu);
     REGISTER_FUNC(recomp_get_definitive);
+    REGISTER_FUNC(recomp_get_hd_textures);
     REGISTER_FUNC(recomp_get_camera_distance_presses);
     REGISTER_FUNC(recomp_get_mouse_camera_wheel);
     //REGISTER_FUNC(recomp_get_inverted_axes);

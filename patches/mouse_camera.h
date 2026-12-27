@@ -31,6 +31,9 @@ DECLARE_FUNC(void, recomp_set_pad_menu, s32 menu);
 // 1 with Definitive Features On (General menu), 0 for the base port's controls; read into gDefinitive once per frame.
 DECLARE_FUNC(s32, recomp_get_definitive);
 extern s32 gDefinitive;
+// 1 while the HD texture pack is on; read into gHdTextures once per frame.
+DECLARE_FUNC(s32, recomp_get_hd_textures);
+extern s32 gHdTextures;
 
 #ifdef MIPS
 bool mouse_camera_adjust_projection(Mtx* projection, u16* perspNorm);

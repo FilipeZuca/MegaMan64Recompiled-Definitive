@@ -577,7 +577,7 @@ const recomp::DefaultN64Mappings recomp::default_n64_keyboard_mappings = {
     .a = {
         {.input_type = (uint32_t)InputType::Keyboard, .input_id = SDL_SCANCODE_SPACE}
     },
-    // Left click: buster (Backspace: back in menus)
+    // Left click: buster (Backspace: also back in menus)
     .b = {
         {.input_type = (uint32_t)InputType::Mouse, .input_id = SDL_BUTTON_LEFT},
         {.input_type = (uint32_t)InputType::Keyboard, .input_id = SDL_SCANCODE_BACKSPACE}
@@ -586,7 +586,7 @@ const recomp::DefaultN64Mappings recomp::default_n64_keyboard_mappings = {
     },
     .r = {
     },
-    // Q: side hop (modern_pad); previous page in menus
+    // Q: side hop (modern_pad); back in menus
     .z = {
         {.input_type = (uint32_t)InputType::Keyboard, .input_id = SDL_SCANCODE_Q}
     },

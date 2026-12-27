@@ -532,6 +532,48 @@ func = "func_8003912C_1452C"
 vram = 0x80039CDC
 value = 0x00000000 # nop
 
+# Servbots at the downtown gate - the game darkens the scene with blue (0,0,48) on one framebuffer and grey 64 (black at
+# the same strength) on the other, to blend on a CRT; it flickers on a monitor. Give both the mean colour, (0,0,24).
+[[patches.instruction]]
+func = "func_80226604_ovl10"
+vram = 0x80226630
+value = 0x24020018 # addiu $v0, $zero, 0x18
+
+[[patches.instruction]]
+func = "func_80226604_ovl10"
+vram = 0x8022663C
+value = 0x24020018 # addiu $v0, $zero, 0x18
+
+[[patches.instruction]]
+func = "func_80226604_ovl10"
+vram = 0x80226654
+value = 0xA0203354 # sb $zero, 0x3354($at)
+
+[[patches.instruction]]
+func = "func_80226604_ovl10"
+vram = 0x8022665C
+value = 0xA0203355 # sb $zero, 0x3355($at)
+
+[[patches.instruction]]
+func = "func_802266E0_ovl10"
+vram = 0x8022672C
+value = 0x24020018 # addiu $v0, $zero, 0x18
+
+[[patches.instruction]]
+func = "func_802266E0_ovl10"
+vram = 0x80226738
+value = 0x24020018 # addiu $v0, $zero, 0x18
+
+[[patches.instruction]]
+func = "func_802266E0_ovl10"
+vram = 0x80226750
+value = 0xA0203354 # sb $zero, 0x3354($at)
+
+[[patches.instruction]]
+func = "func_802266E0_ovl10"
+vram = 0x80226758
+value = 0xA0203355 # sb $zero, 0x3355($at)
+
 # Terrain culling tests each tile's center only, and skips the screen bounds test for tiles closer than 0x80 units.
 # Tiles are 512 units wide, so with a camera near the ground (first person) the tiles right around it have centers
 # far to the side or behind while their edges are on screen, and they got culled. Widen the near range to 0x600.
@@ -658,6 +700,21 @@ text = """
 	}
 """
 
+#Tree wall holes - one part of a terrain model was drawn; fill its canopy gaps (terrain_seams.c)
+[[patches.hook]]
+func = "func_8007E8D4_59CD4"
+before_vram = 0x8007F224
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		ctx->r4 = ctx->r16;
+		ctx->r5 = ctx->r22;
+		ctx->r6 = MEM_W(ctx->r29, 0x2C);
+		terrain_tree_fill(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""
+
 # Lock-on - func_800521A8 tests the game's per-frame collision spheres (0x801AD878) against each other and then resets
 # their count; copy them first (collision_snapshot in mouse_camera.c) so the focus can aim at the parts that take damage.
 [[patches.hook]]
@@ -668,6 +725,23 @@ text = """
 		recomp_context savedCtx = *ctx;
 		collision_snapshot(rdram, ctx);
 		*ctx = savedCtx;
+	}
+"""
+
+# 2D drawing - func_8002D08C is about to load the palette at $s1 ($s5 colors); see clean_clut in gfx_patches.c.
+[[patches.hook]]
+func = "func_8002D08C_848C"
+before_vram = 0x8002D270
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		gpr clut;
+		ctx->r4 = ctx->r17;
+		ctx->r5 = ctx->r21;
+		clean_clut(rdram, ctx);
+		clut = ctx->r2;
+		*ctx = savedCtx;
+		ctx->r17 = clut;
 	}
 """
 

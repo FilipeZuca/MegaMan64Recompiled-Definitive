@@ -8,6 +8,7 @@
 #include "zelda_render.h"
 #include "zelda_sound.h"
 #include "librecomp/helpers.hpp"
+#include "librecomp/mods.hpp"
 // #include "../patches/input.h"
 // #include "../patches/graphics.h"
 // #include "../patches/sound.h"
@@ -65,6 +66,11 @@ extern "C" void recomp_get_mouse_camera_mode(uint8_t* rdram, recomp_context* ctx
 
 extern "C" void recomp_get_first_person_fog(uint8_t* rdram, recomp_context* ctx) {
     _return<s32>(ctx, static_cast<s32>(zelda64::get_first_person_fog_mode()));
+}
+
+// 1 while the HD texture pack is on (F8 or the mods menu).
+extern "C" void recomp_get_hd_textures(uint8_t* rdram, recomp_context* ctx) {
+    _return<s32>(ctx, recomp::mods::is_mod_enabled("mm64_hd_textures") ? 1 : 0);
 }
 
 extern "C" void recomp_get_texture_filter(uint8_t* rdram, recomp_context* ctx) {

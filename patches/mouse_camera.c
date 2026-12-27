@@ -408,6 +408,7 @@ static u8* focus_pick_side(u8* player, s32 cameraYaw, s32 side) {
     return focus_pick_side_ex(player, cameraYaw, side, TRUE);
 }
 
+#define FOCUS_NEAR 900 // this close, an enemy past the edge of the screen counts too (still within the angles below)
 static u8* focus_pick_side_ex(u8* player, s32 cameraYaw, s32 side, bool onScreen) {
     u8* best = NULL;
     s32 bestScore = 0x7FFFFFFF;
@@ -448,7 +449,7 @@ static u8* focus_pick_side_ex(u8* player, s32 cameraYaw, s32 side, bool onScreen
             {
                 s32 point[3];
                 focus_point(actor, FOCUS_TARGET_HEIGHT, point);
-                if ((onScreen && !focus_on_screen(point)) || !focus_line_clear(player, point)) {
+                if ((onScreen && dist > FOCUS_NEAR && !focus_on_screen(point)) || !focus_line_clear(player, point)) {
                     continue;
                 }
             }
@@ -822,6 +823,16 @@ s32 func_8003F780_1AB80(s16* a, s16* b, void* out, s32 mask);
 #define CAMERA_WALL_EASE_OUT 0.15f
 #define CAMERA_THIN_OBSTACLE 48 // Obstacles at most this thick between Mega Man and the camera are ignored.
 static float sWallSafeDistance = -1.0f;
+// Walls right behind the camera (door passages, back to a wall): with the camera this close to Mega Man only his hair
+// fits the view, so it tilts down to his chest and widens, all the way at CAMERA_SQUEEZE_FULL.
+#define CAMERA_SQUEEZE_START 260
+#define CAMERA_SQUEEZE_FULL 120
+#define CAMERA_SQUEEZE_CLOSE 30 // Fades out over this much before the head gets hidden (his back against a wall): his body would fill the view.
+#define CAMERA_SQUEEZE_LOWER 50.0f // The look target drops from the head to the chest.
+s32 gSqueezeTilt = 0xA0;           // live: the most it tilts
+float gSqueezeFov = 0.28f;         // live: how much wider the view gets, so more of him and of the way ahead fits
+#define CAMERA_SQUEEZE_PITCH 0x140 // No extra tilt past this pitch: the player already looks down.
+static float sSqueeze = 0.0f;
 
 // Dungeon walls are thin polygons with no inside, so the point tests above never see them (the camera ended up past
 // corridor walls). func_8003F780 with two different points tests the segment between them. Debug keys: gDbgCamSeg 0 turns
@@ -844,17 +855,23 @@ s32 gDbgCamFloor = 1; // debug (poke.py): 0 turns the floor check of the camera 
 s32 gDbgCamFloor3p = 2;
 // The wall cutaway's area mode (func_8003912C reads it at 0x80039D40): 2 in dungeons.
 #define WALL_CUTAWAY_AREA (*(volatile u16*)0x801ADCCE == 2)
+#define CAMERA_FLOOR_HALF 8
 #define CAMERA_FLOOR_SLACK 320 // Hedges, steps and ledges below this are fine: only void and tall blocks (dungeon walls) count.
 static bool point_has_floor(s32 x, s32 y, s32 z) {
     u8* player = D_802049B0_1DFDB0;
     s16* box = *(s16**)(player + 0x78);
     s16 pos[4]; // Read as 8 bytes.
+    s16 flat[6];
     s32 floor;
     if (!gDbgCamFloor || box == NULL) {
         return TRUE;
     }
+    // The point counts as the feet of the box (min/max x, z, y). With Mega Man's 160 of height the box reached the low
+    // ceiling of door passages, whose top came back as the floor, and the camera went into his head. His width kept the
+    // camera further from the walls than its near plane needs.
+    flat[0] = flat[2] = -CAMERA_FLOOR_HALF; flat[1] = flat[3] = CAMERA_FLOOR_HALF; flat[4] = 0; flat[5] = box[5];
     pos[0] = (s16)x; pos[1] = (s16)y; pos[2] = (s16)z; pos[3] = 0;
-    floor = (s16)func_8003E964_19D64(pos, box, 0, player[1]);
+    floor = (s16)func_8003E964_19D64(pos, flat, 0, player[1]);
     return floor != 0x7FFF && floor >= y - CAMERA_FLOOR_SLACK;
 }
 
@@ -865,7 +882,16 @@ static s32 camera_floor_limit(Vec3i* target, s32 sinYaw, s32 cosYaw, s32 sinPitc
     for (t = CAMERA_FLOOR_STEP; t <= limit; t += CAMERA_FLOOR_STEP) {
         if (!point_has_floor(target->x - ((t * kx) >> 12), target->y - ((t * sinPitch) >> 12),
                              target->z - ((t * kz) >> 12))) {
-            return t - CAMERA_FLOOR_STEP - CAMERA_WALL_MARGIN;
+            // The exact spot within the step, or the camera would jump by a whole step while sliding along a wall.
+            s32 back;
+            for (back = 0; back < CAMERA_FLOOR_STEP; back += 4) {
+                t -= 4;
+                if (point_has_floor(target->x - ((t * kx) >> 12), target->y - ((t * sinPitch) >> 12),
+                                    target->z - ((t * kz) >> 12))) {
+                    break;
+                }
+            }
+            return t - CAMERA_WALL_MARGIN;
         }
     }
     return limit;
@@ -1045,6 +1071,7 @@ static void camera_avoid_walls(Vec3i* target, s32 yaw, s32 pitch, s32* distance)
     s32 cosPitch = func_80032498_D898(pitch);
     s32 limit = *distance;
     s32 t;
+    float squeeze = 0.0f;
     // The collision test reads 8 bytes per point.
     s16 point[4];
 
@@ -1093,6 +1120,11 @@ static void camera_avoid_walls(Vec3i* target, s32 yaw, s32 pitch, s32* distance)
         limit = CAMERA_WALL_MIN_DISTANCE / 2;
     }
 
+    if (limit < *distance) {
+        squeeze = clamp_f32((float)(CAMERA_SQUEEZE_START - limit) / (float)(CAMERA_SQUEEZE_START - CAMERA_SQUEEZE_FULL), 0.0f, 1.0f) *
+                  clamp_f32((float)(limit - CAMERA_HEAD_HIDE_DISTANCE) / (float)CAMERA_SQUEEZE_CLOSE, 0.0f, 1.0f);
+    }
+    sSqueeze += (squeeze - sSqueeze) * CAMERA_WALL_EASE_OUT;
     if (sWallSafeDistance < 0.0f || limit < sWallSafeDistance) {
         sWallSafeDistance = (float)limit;
     } else {
@@ -1305,13 +1337,14 @@ static void compute_aim_point(Vec3i* target, s32 distance, s32 yaw, s32 pitch, s
 }
 
 // Lock-on: an enemy near the crosshair's line wins (generous radius, so what the player points at gets locked even off
-// the exact center), within the buster's reach and in sight. Same filter as focus_pick_side.
+// the exact center), within the buster's reach and in sight. Same filter as focus_pick_side, which picks when nothing
+// is this close to the line. A nearer enemy beats one that is far behind it but closer to the line.
 #define FOCUS_RAY_RADIUS 160.0f
-#define FOCUS_RAY_SLOPE 0.12f // Far away the radius grows with distance (~7 degrees), or far enemies are hard to pick.
+#define FOCUS_RAY_DEPTH 2000.0f // this much farther away counts like being a whole radius off the line
 // Each hittable part of an enemy is a candidate; *part gets the one picked (-1 = the biggest).
 static u8* focus_pick_ray(u8* player, s32* part) {
     u8* best = NULL;
-    float bestD2 = 1.0f; // Squared distance from the line over the squared radius.
+    float bestScore = 1000.0f;
     u32 l, i;
     *part = -1;
     if (!sAimRayValid) {
@@ -1343,17 +1376,17 @@ static u8* focus_pick_ray(u8* player, s32* part) {
                 float ey = parts[p].pos[1] - sAimRayCam[1];
                 float ez = parts[p].pos[2] - sAimRayCam[2];
                 float te = ex * sAimRayDir[0] + ey * sAimRayDir[1] + ez * sAimRayDir[2];
-                float px, py, pz, d2, radius;
+                float px, py, pz, d2, score; // d2: squared distance from the line over the squared radius
                 if (te <= 0.0f) {
                     continue;
                 }
                 px = ex - te * sAimRayDir[0];
                 py = ey - te * sAimRayDir[1];
                 pz = ez - te * sAimRayDir[2];
-                radius = te * FOCUS_RAY_SLOPE > FOCUS_RAY_RADIUS ? te * FOCUS_RAY_SLOPE : FOCUS_RAY_RADIUS;
-                d2 = (px * px + py * py + pz * pz) / (radius * radius);
-                if (d2 < bestD2 && focus_on_screen(parts[p].pos) && focus_line_clear(player, parts[p].pos)) {
-                    bestD2 = d2;
+                d2 = (px * px + py * py + pz * pz) / (FOCUS_RAY_RADIUS * FOCUS_RAY_RADIUS);
+                score = d2 + te / FOCUS_RAY_DEPTH;
+                if (d2 < 1.0f && score < bestScore && focus_on_screen(parts[p].pos) && focus_line_clear(player, parts[p].pos)) {
+                    bestScore = score;
                     best = actor;
                     *part = count > 1 ? p : -1;
                 }
@@ -1370,10 +1403,47 @@ static u8* sFocusAdjustFor;       // target the offset belongs to (NULL = not lo
 static float sFocusOffYaw, sFocusOffPitch, sFocusBasePitch;
 static s32 sFocusBaseYaw;         // Mega Man's yaw facing the target, eased like before; the offset adds to it
 
-// R3 / F toggles the lock-on, in either view; it ends when the target dies or leaves the buster's reach.
+// R3 / F toggles the lock-on, in either view; it ends when the target leaves the buster's reach. When the target dies
+// it moves to the next enemy in view and close by, if one shows up within FOCUS_NEXT_FRAMES.
+#define FOCUS_NEXT_FRAMES 20
+#define FOCUS_NEXT_KEEP 15        // a press this soon after such a move meant "lock the next one": it keeps the lock
+#define FOCUS_NEXT_REACH(shot) ((shot) * 3 / 2)
+#define FOCUS_JUMP 600            // no enemy moves this far in a frame: the slot holds another one now
+s32 gDbgFocusPress = 0; // debug (poke.py): presses to add
+u8* gDbgFocusTarget;     // debug (peek.py): the actor locked onto
 static void focus_handle_presses(u8* player, s32 cameraYaw) {
-    s32 presses = recomp_get_focus_presses();
+    static u8* tracked = NULL; // the target of the last frame, its type and place
+    static u16 trackedType;
+    static s16 trackedX, trackedZ;
+    static s32 next = 0, keep = 0;
+    s32 presses = recomp_get_focus_presses() + gDbgFocusPress;
+    gDbgFocusPress = 0;
+    if (sFocusTarget != NULL && sFocusTarget == tracked) {
+        s32 dx = *(s16*)(tracked + 0x14) - trackedX, dz = *(s16*)(tracked + 0x18) - trackedZ;
+        if ((tracked[0] & 2) == 0 || *(u16*)(tracked + 2) != trackedType || dx * dx + dz * dz > FOCUS_JUMP * FOCUS_JUMP) {
+            sFocusTarget = NULL;
+            sFocusPart = -1;
+            next = FOCUS_NEXT_FRAMES;
+        }
+    }
+    if (sFocusTarget == NULL && next > 0) {
+        u8* near = focus_pick_side(player, cameraYaw, 0);
+        next--;
+        if (near != NULL) {
+            s32 dx = *(s16*)(near + 0x14) - PLAYER_POS_X(player), dz = *(s16*)(near + 0x18) - PLAYER_POS_Z(player);
+            if (dx * dx + dz * dz < FOCUS_NEXT_REACH(sShotRange) * FOCUS_NEXT_REACH(sShotRange)) {
+                sFocusTarget = near;
+                next = 0;
+                keep = FOCUS_NEXT_KEEP;
+            }
+        }
+    }
+    if (keep > 0) {
+        keep--;
+        presses = 0;
+    }
     while (presses-- > 0) {
+        next = 0;
         if (sFocusTarget != NULL) {
             sFocusTarget = NULL;
         } else {
@@ -1390,7 +1460,12 @@ static void focus_handle_presses(u8* player, s32 cameraYaw) {
     }
     if (sFocusTarget == NULL) {
         sFocusPart = -1;
+    } else {
+        trackedType = *(u16*)(sFocusTarget + 2);
+        trackedX = *(s16*)(sFocusTarget + 0x14);
+        trackedZ = *(s16*)(sFocusTarget + 0x18);
     }
+    gDbgFocusTarget = tracked = sFocusTarget;
 }
 
 // Moves the lock to the target's nearest other part on the flicked side (horizontal: by yaw from Mega Man; vertical:
@@ -1616,6 +1691,7 @@ static void fp_frame_talk_partner(u8* player, s32 eyeX, s32 eyeY, s32 eyeZ, s32*
 // Debug warp (tools/re/warp.py): asks for a scene change exactly as a door does (func_8005D4CC): scene id, entrance and the
 // 0x80 flag, then the game's own transition request, which tears the old scene down before the new overlay loads.
 s32 gDbgWarpScene = -1, gDbgWarpEntrance = 0;
+s32 gDbgWarpMode = 0x80; // 0x80 = no player, story flags cleared; 1 = like Load Data, everything from the save buffer (0x80193C70)
 void func_8003E1B8_195B8(void);
 void func_800292E8_46E8(void* callback);
 extern u8 D_801BC380_197780[]; // +0xB8 scene id, +0xB9 entrance, +0xEA transition flag
@@ -1623,7 +1699,7 @@ static void debug_warp_check(void) {
     if (gDbgWarpScene >= 0) {
         D_801BC380_197780[0xB8] = (u8)gDbgWarpScene;
         D_801BC380_197780[0xB9] = (u8)gDbgWarpEntrance;
-        D_801BC380_197780[0xEA] = 0x80;
+        D_801BC380_197780[0xEA] = (u8)gDbgWarpMode;
         gDbgWarpScene = -1;
         func_800292E8_46E8((void*)func_8003E1B8_195B8);
     }
@@ -1800,7 +1876,7 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
             Vec3i orbitTarget;
             Vec3i aimTarget;
             s32 orbitPitch, orbitDistance, aimDistance;
-            s32 sinYaw, cosYaw;
+            s32 sinYaw, cosYaw, squeezeTilt;
             float blend;
 
             // L2 works everywhere: with the buster out it aims, elsewhere (towns, where Mega Man can't shoot) it's a
@@ -1877,6 +1953,9 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
 
             // Orbit camera, with the sprint tuck and footstep bob.
             orbitPitch = clamp_s32(*pitch + (s32)sThirdPersonPitchOffset, THIRD_PERSON_PITCH_MIN, THIRD_PERSON_PITCH_MAX);
+            squeezeTilt = (s32)(sSqueeze * (float)clamp_s32(CAMERA_SQUEEZE_PITCH - orbitPitch, 0, gSqueezeTilt));
+            orbitPitch += squeezeTilt;
+            orbitTarget.y += (s32)(sSqueeze * CAMERA_SQUEEZE_LOWER);
             orbitDistance = (s32)(*distance * sZoom * (1.0f - SPRINT_CLOSER * gSprintAmount));
             if (gSprintAmount > 0.0f) {
                 sSprintBobPhase = (sSprintBobPhase + SPRINT_BOB_SPEED) & 0xFFF;
@@ -1901,9 +1980,13 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
             *pitch = orbitPitch + (s32)(((s32)sAimPitch - orbitPitch) * blend);
             // Narrower view while L2 is held: a little when aiming, a real zoom in look mode.
             sAimFovZoom = 1.0f + blend * (armed ? AIM_FOV_ZOOM : LOOK_FOV_ZOOM);
+            sAimFovZoom *= 1.0f - gSqueezeFov * sSqueeze * (1.0f - blend);
             // Free aim crosshair, gliding to the center as the aim camera comes in.
             if (sFocusTarget == NULL) {
-                sCrosshairRaise = gFreeAimRaise * (1.0f - blend);
+                // Raised by the squeeze tilt, so shots keep going where they would without it.
+                sCrosshairRaise = gFreeAimRaise + sProjYScale * (float)func_800324B4_D8B4(squeezeTilt) /
+                                                      (float)func_80032498_D898(squeezeTilt);
+                sCrosshairRaise = clamp_f32(sCrosshairRaise, 0.0f, 0.9f) * (1.0f - blend);
             }
         }
 
@@ -2205,7 +2288,9 @@ static void dodge_steer(u8* player) {
 #define MSG_WIN_BASE 0x801D8870u
 #define MSG_WIN_STRIDE 0xC4u
 #define MSG_WAIT_MASK (*(volatile u32*)0x802077F0)
-#define TITLE_SCREEN_ACTIVE (*(u16*)&D_801BC380_197780[0xD0] == 1)
+// Loaded scene 1 = prologue and title after boot. After a reset the title keeps the last area loaded, so also look at the
+// game's main task (0x801BBAF0, see menu_scene in gfx_patches.c).
+#define TITLE_SCREEN_ACTIVE (*(u16*)&D_801BC380_197780[0xD0] == 1 || *(volatile u32*)0x801BBAF0 == 0x8005D240)
 #define TITLE_SUBSTATE (*(volatile s8*)0x801A5448)
 
 static bool any_msg_window_open(void) {
@@ -2307,11 +2392,13 @@ static void modern_pad(u8* pad, u16 prevRaw) {
         if (held & PAD_C_DOWN) out |= PAD_A | (inDialog ? PAD_C_DOWN : 0);
         // One job per button (menu_legend_draw shows them): Circle confirms, Cross goes back, L1/R1 change page,
         // Triangle (C-Up, passed through) opens the game's Reset/Resume; in dialogue Circle advances and Square skips.
-        // Keyboard keeps PC habits: Space/E confirm, Backspace (B) goes back/skips, Q (Z) / R change page.
+        // Keyboard keeps PC habits: Space/E confirm, Q (Z) goes back, as does Backspace (B); R changes page (the pages
+        // wrap around, so one key is enough). In dialogue Space also skips (B, like Backspace); it keeps A held, so
+        // running into a question doesn't answer it.
         if ((recomp_get_prompt_style() & 0xFF) == 2) {
             out |= held & (PAD_A | PAD_B);
-            if (inDialog && (held & PAD_A)) out |= PAD_C_DOWN;
-            if (!inDialog && (held & PAD_Z)) out |= PAD_L;
+            if (inDialog && (held & PAD_A)) out |= PAD_C_DOWN | PAD_B;
+            if (!inDialog && (held & PAD_Z)) out |= PAD_B;
         } else {
             if ((!inDialog || inChoice) && (held & PAD_A)) out |= PAD_B;
             // Dialogue: Square is the game's B (cuts the line short, held it skips ahead), separated from Circle.
@@ -2393,6 +2480,7 @@ RECOMP_PATCH void func_80093140_6E540(u8* pads) {
         if (i == 0) {
             recomp_set_pad_menu(pad_menu_context());
             gDefinitive = recomp_get_definitive();
+            gHdTextures = recomp_get_hd_textures();
         }
         // gDbgPadOn = 2 injects the buttons as bound (before the modern layout), 1 as the game sees them.
         if (i == 0 && gModernPad && gDefinitive && gDbgPadOn != 1) {
@@ -3922,27 +4010,29 @@ static s32 draw_key_cap(s32 x, s32 cy, const char* label, u8 alpha) {
 
 // Button legend across all menus, maps, shops, title/save screens and dialogue boxes.
 #define MENU_LEGEND_Y 229
+extern s8 D_801BC3E8_1977E8; // game state: 3 playing, 4 pause menu, 9 Game Over
+#define PAUSE_PAGE_OPEN (*(volatile u8*)0x801D8934 != 0) // the second window, the title bar over an items page
 static void menu_legend_draw(void) {
     struct Item { s32 pad[2]; const char* key[2]; const char* text; };
     // pad: SDL button (0 south, 1 east, 2 west, 3 north, 6 start, 9/10 shoulders, -1 none); draw_pad_glyph labels it.
     static const struct Item pauseItems[] = {
         { { 1, -1 }, { "E", NULL }, "CONFIRM" },
-        { { 0, -1 }, { "BKSP", NULL }, "BACK" },
-        { { 9, 10 }, { "Q", "R" }, "PAGE" },
+        { { 0, -1 }, { "Q", NULL }, "BACK" },
         { { 3, -1 }, { "TAB", NULL }, "RESET" },
+        { { 9, 10 }, { "R", NULL }, "PAGE" }, // last: left out of the top menu, which has no pages
     };
     static const struct Item mapItems[] = {
-        { { 3, 0 }, { "TAB", "BKSP" }, "CLOSE" },
+        { { 3, 0 }, { "TAB", "Q" }, "CLOSE" },
     };
     static const struct Item titleStartItems[] = {
         { { 6, -1 }, { "ENTER", NULL }, "START" },
     };
     static const struct Item shopItems[] = {
-        { { 1, -1 }, { "E", NULL }, "CONFIRM" },
-        { { 0, -1 }, { "BKSP", NULL }, "BACK" },
+        { { 1, -1 }, { "E", "SPACE" }, "CONFIRM" },
+        { { 0, -1 }, { "Q", NULL }, "BACK" },
     };
     static const struct Item dialogItems[] = {
-        { { 2, -1 }, { "BKSP", NULL }, "SKIP" },
+        { { 2, -1 }, { "SPACE", NULL }, "SKIP" },
     };
     u8* player = D_802049B0_1DFDB0;
     const struct Item* list = NULL;
@@ -3953,14 +4043,15 @@ static void menu_legend_draw(void) {
     s32 x, w, i, k;
     u8 alpha = 235;
 
-    if (!gModernPad) {
+    // Game Over takes no buttons. Its state stays set on the title that follows, so tell them apart by the main task.
+    if (!gModernPad || (D_801BC3E8_1977E8 == 9 && *(volatile u32*)0x801BBAF0 != 0x8005D240)) {
         return;
     }
     if (MENU_CALLBACKS != 0) {
         if (sMenuIsMap) {
             list = mapItems; count = 1;
         } else {
-            list = pauseItems; count = 4;
+            list = pauseItems; count = PAUSE_PAGE_OPEN ? 4 : 3;
         }
     } else if (DUNGEON_MAP_OPEN) {
         list = mapItems; count = 1;

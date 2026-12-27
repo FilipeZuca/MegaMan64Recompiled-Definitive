@@ -91,8 +91,8 @@ If the game crashes on startup, update your graphics driver.
 | Sprint | L3 (press once) | LS (press once) | Shift (hold) |
 | First / third person | L3 + R3 | LS + RS | C |
 | Camera distance · Map · Pause | Create · △ · Options | View · Y · Menu | V · M / Tab · Enter |
-| Menus: confirm · back · page · reset | ○ · ✕ · L1/R1 · △ | B · A · LB/RB · Y | Space/E · Backspace · Q/R · Tab |
-| Dialogue: advance · skip ahead | ○ · □ (hold to keep skipping) | B · X (hold) | Space/E · Backspace |
+| Menus: confirm · back · page · reset | ○ · ✕ · L1/R1 · △ | B · A · LB/RB · Y | Space/E · Q · R · Tab |
+| Dialogue: advance · skip ahead | ○ · □ (hold to keep skipping) | B · X (hold) | Space/E · Space/Backspace (hold) |
 | HD texture pack on/off (compare) | — | — | F8 |
 
 Shops and the dungeon map use the menu buttons too; on the dungeon map the stick moves the view like a camera.

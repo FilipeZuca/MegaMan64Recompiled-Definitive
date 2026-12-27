@@ -69,3 +69,4 @@ recomp_get_first_person_fog = 0x8F000108;
 recomp_get_texture_filter = 0x8F00010C;
 recomp_set_pad_menu = 0x8F000110;
 recomp_get_definitive = 0x8F000114;
+recomp_get_hd_textures = 0x8F000118;

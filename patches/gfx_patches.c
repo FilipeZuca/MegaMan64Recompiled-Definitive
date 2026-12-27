@@ -117,12 +117,11 @@ extern Gfx *D_801A90F0_1844F0;
 // Menu screens (title, Load Data) keep their 2D background at 4:3, but their 3D characters are drawn across the whole
 // widescreen frame. gMenuScissor 2 fills the sides: the background quads stretch to the window (menu_fill_*), 1 covers
 // the sides with black bars drawn last, 0 leaves them as the game draws them.
-extern u8 D_801BC380_197780[]; // +0xD0: loaded scene (u16)
 s32 gMenuScissor = 2; // live switch (tools/re/poke.py)
 static bool menu_scene(void) {
-    // Loaded scene 1 = title / Load Data after boot. After a soft reset (Start+Triangle) the title runs with the last
-    // area still loaded, but then the title substate (0x801A5448) is non-zero; it is 0 in gameplay.
-    return gMenuScissor && (*(u16*)&D_801BC380_197780[0xD0] == 1 || *(volatile s8*)0x801A5448 != 0);
+    // 0x801BBAF0 = function the game's main task runs (set by func_800292E8): 0x8005D240 is the title / Load Data loop,
+    // also after a soft reset. The title substate (0x801A5448) can't tell: NEW GAME leaves it at 4 while playing.
+    return gMenuScissor && *(volatile u32*)0x801BBAF0 == 0x8005D240;
 }
 
 // UI quads (copy of the element: vertex i has its x, y at +8 + 8i) of the title background: 0x2C textured quads
@@ -207,15 +206,57 @@ static void menu_fill_tile_rects(void) {
     }
 }
 
+// The see-through palette entries of the game's 2D textures hold leftover colours. Drawn 1:1 they never show; scaled up,
+// the texture filter mixes them into the edges (red dots on the title, pink outlines on the opening's clouds). Returns
+// a copy with those entries recoloured: black on the title and its menus, whose background fades into black, otherwise
+// the average of the visible ones. The HD pack finds its pictures by the original palettes, so not while it is on.
+s32 gHdTextures = 0;
+s32 gCleanClut = 1; // live switch (poke.py)
+void* func_800281C8_35C8(s32 size); // Per-frame graphics allocation.
+u16* clean_clut(u16* clut, s32 count) {
+    u32 r = 0, g = 0, b = 0, seen = 0;
+    u16 fill = 0;
+    u16* copy;
+    s32 i;
+    if (!gCleanClut || gHdTextures || clut == NULL) {
+        return clut;
+    }
+    for (i = 0; i < count; i++) {
+        if (clut[i] & 1) {
+            r += clut[i] >> 11;
+            g += (clut[i] >> 6) & 31;
+            b += (clut[i] >> 1) & 31;
+            seen++;
+        }
+    }
+    if (seen == 0 || seen == (u32)count || (copy = func_800281C8_35C8(count * 2)) == NULL) {
+        return clut;
+    }
+    if (!menu_scene()) {
+        fill = ((r / seen) << 11) | ((g / seen) << 6) | ((b / seen) << 1);
+    }
+    for (i = 0; i < count; i++) {
+        copy[i] = (clut[i] & 1) ? clut[i] : fill;
+    }
+    return copy;
+}
+
 // Full width shaded bands (fade to black, green floor): triangles outside the 4:3 viewport are clipped, so after the
 // band its two side strips are drawn as one pixel tall rectangles with the band's colour at that height
 // (vertex i colour at +4 + 8i: 0/1 top, 2/3 bottom).
 static s16 sBandTop, sBandBottom;
 static u8 sBandColor[2][3];
+// The dungeon map screen's background: two opaque full width bands that go from blue to black. Told by their looks, as
+// no flag marks that screen while it draws. Full screen fades and flashes (one colour, see-through) never match.
+static bool dungeon_map_band(u8* elem) {
+    return gMenuScissor == 2 && *(s16*)(elem + 8) == 0 && *(s16*)(elem + 0x10) == SCREEN_WIDTH && !(elem[7] & 2) &&
+           elem[4] == 0 && elem[5] == 0 && elem[0x14] == 0 && elem[0x15] == 0 && elem[6] != elem[0x16];
+}
+
 void menu_fill_band(u8* elem) {
     s32 c;
     sMenuFill = 0;
-    if (!(sMenuBgSeen || sMenuBgLast) || !menu_fill_edge_quad(elem)) {
+    if (!dungeon_map_band(elem) && (!(sMenuBgSeen || sMenuBgLast) || !menu_fill_edge_quad(elem))) {
         return;
     }
     sBandTop = *(s16*)(elem + 10);
@@ -398,6 +439,32 @@ RECOMP_PATCH void func_80027550_2950(void *arg0) {
         index2 += 1;
         gfxContext2++;
     } while (index2 <= 0);
+}
+
+static void cover_sides(u8 r, u8 g, u8 b) {
+    // The game's scissor is the 4:3 area, which would clip bars drawn outside it: open it to the whole screen.
+    gEXPushScissor(D_801A90F0_1844F0++);
+    gEXSetScissor(D_801A90F0_1844F0++, G_SC_NON_INTERLACE, G_EX_ORIGIN_LEFT, G_EX_ORIGIN_RIGHT, 0, 0, 0, SCREEN_HEIGHT);
+    gDPPipeSync(D_801A90F0_1844F0++);
+    gDPSetCycleType(D_801A90F0_1844F0++, G_CYC_1CYCLE);
+    gDPSetRenderMode(D_801A90F0_1844F0++, G_RM_OPA_SURF, G_RM_OPA_SURF2);
+    gDPSetCombineMode(D_801A90F0_1844F0++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    gDPSetPrimColor(D_801A90F0_1844F0++, 0, 0, r, g, b, 255);
+    gEXTextureRectangle(D_801A90F0_1844F0++, G_EX_ORIGIN_LEFT, G_EX_ORIGIN_NONE, -16 * 4, 0, 0, SCREEN_HEIGHT * 4, 0, 0, 0,
+                        1 << 10, 1 << 10);
+    gEXTextureRectangle(D_801A90F0_1844F0++, G_EX_ORIGIN_NONE, G_EX_ORIGIN_RIGHT, SCREEN_WIDTH * 4, 0, 16 * 4,
+                        SCREEN_HEIGHT * 4, 0, 0, 0, 1 << 10, 1 << 10);
+    gDPPipeSync(D_801A90F0_1844F0++);
+    gEXPopScissor(D_801A90F0_1844F0++);
+}
+
+// The close-up of the door mechanism in the tower cutscenes (event 0x18 in the forest, 0x27 at the lake) looks at a flat
+// plate only as wide as a 4:3 screen, with the sky beyond it. The plate is one colour at its edges, so its sides
+// continue in that colour. Told by the view of that shot: looking straight ahead (rotation 1:1) from a fixed place.
+static bool door_plate_shot(void) {
+    s32* view = (s32*)0x801D4760;
+    return *(volatile u8*)0x801BC5B0 == 1 && view[0] == 0x10000000 && view[1] == 0 && view[2] == 0x10000000 &&
+           view[5] == 0 && view[6] == 0x1BE && view[7] == 0x2E2;
 }
 
 //Main Draw
@@ -602,21 +669,9 @@ RECOMP_PATCH void func_800276EC_2AEC(s32 arg0) {
         sMenuBgLast = sMenuBgSeen;
         sMenuBgSeen = 0;
         if (menu_scene() && gMenuScissor == 1) {
-            //@recomp Cover the widescreen side bars of the 4:3 menus with flat black.
-            // The game's scissor is the 4:3 area, which would clip bars drawn outside it: open it to the whole screen.
-            gEXPushScissor(D_801A90F0_1844F0++);
-            gEXSetScissor(D_801A90F0_1844F0++, G_SC_NON_INTERLACE, G_EX_ORIGIN_LEFT, G_EX_ORIGIN_RIGHT, 0, 0, 0, SCREEN_HEIGHT);
-            gDPPipeSync(D_801A90F0_1844F0++);
-            gDPSetCycleType(D_801A90F0_1844F0++, G_CYC_1CYCLE);
-            gDPSetRenderMode(D_801A90F0_1844F0++, G_RM_OPA_SURF, G_RM_OPA_SURF2);
-            gDPSetCombineMode(D_801A90F0_1844F0++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
-            gDPSetPrimColor(D_801A90F0_1844F0++, 0, 0, 0, 0, 0, 255);
-            gEXTextureRectangle(D_801A90F0_1844F0++, G_EX_ORIGIN_LEFT, G_EX_ORIGIN_NONE, -16 * 4, 0, 0, SCREEN_HEIGHT * 4,
-                                0, 0, 0, 1 << 10, 1 << 10);
-            gEXTextureRectangle(D_801A90F0_1844F0++, G_EX_ORIGIN_NONE, G_EX_ORIGIN_RIGHT, SCREEN_WIDTH * 4, 0, 16 * 4,
-                                SCREEN_HEIGHT * 4, 0, 0, 0, 1 << 10, 1 << 10);
-            gDPPipeSync(D_801A90F0_1844F0++);
-            gEXPopScissor(D_801A90F0_1844F0++);
+            cover_sides(0, 0, 0); //@recomp Cover the widescreen side bars of the 4:3 menus with flat black.
+        } else if (door_plate_shot()) {
+            cover_sides(73, 36, 49);
         }
         D_8019A6A4_175AA4 = 0;
         gDPFullSync(D_801A90F0_1844F0++);

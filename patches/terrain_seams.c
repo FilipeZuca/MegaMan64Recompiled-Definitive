@@ -178,3 +178,58 @@ void terrain_filter_end(void) {
         sTerrainPoint = FALSE;
     }
 }
+
+// Tree wall holes: the forest wall (field and ship landing cutscene) is one flat strip of cut out trees with nothing
+// behind it, so the gaps between its canopies show the sky in patches. The canopy pieces are drawn again right after
+// their model with the transparent texels in a dark leaf green. The silhouette is not affected (the pieces above are
+// solid), and the gaps between the trunks stay open (they show the grass behind).
+#define TERRAIN_TEXTURE_PAGE (*(u8**)0x8017BB14) // page of the terrain model being drawn (4 bit, 64 bytes per row)
+#define TREE_WALL_ROW 12 // texel row used to recognize the forest page (several areas load the same page)
+#define TREE_WALL_ROW_START 0x989AAC00
+#define TREE_WALL_WIDTH 64 // the wall is at texels 0-63 x 0-47 of its page; the canopies end at 28
+#define TREE_WALL_CANOPY_END 28
+#define TERRAIN_WINDOW_COMMANDS 6 // each piece starts with SetTile, sync, LoadTile, sync, SetTile, SetTileSize
+s32 gTreeFill = 1; // live switch (tools/re/poke.py)
+
+// Hook in us.rev1.toml, after func_8007E8D4 draws one part of a terrain model. part = flags, then the offsets of its
+// display lists in lists; their vertex addresses are offsets from vertices (the game's own walkers read them this way).
+void terrain_tree_fill(u32* part, u8* vertices, u8* lists) {
+    bool filling = FALSE;
+    s32 list, i;
+    if (!gTreeFill || (part[0] & 0x8000) || *(u32*)(TERRAIN_TEXTURE_PAGE + TREE_WALL_ROW * 64) != TREE_WALL_ROW_START) {
+        return; // 0x8000 = the part has no display lists
+    }
+    for (list = 1; list <= 2; list++) {
+        Gfx* g = (Gfx*)(lists + part[list]);
+        bool canopy = FALSE;
+        for (; part[list] != 0 && g->words.w0 >> 24 != G_ENDDL; g++) {
+            u32 op = g->words.w0 >> 24;
+            if (op == G_SETTILE) {
+                u32 size = g[TERRAIN_WINDOW_COMMANDS - 1].words.w1; // right and bottom, 10.2 fixed
+                canopy = ((size >> 12) & 0xFFF) <= TREE_WALL_WIDTH * 4 && (size & 0xFFF) <= TREE_WALL_CANOPY_END * 4;
+                if (canopy && !filling) {
+                    filling = TRUE;
+                    gEXPushCombineMode(D_801A90F0_1844F0++);
+                    gEXPushEnvColor(D_801A90F0_1844F0++);
+                    gDPSetEnvColor(D_801A90F0_1844F0++, 24, 58, 38, 255);
+                    gDPSetCombineLERP(D_801A90F0_1844F0++, TEXEL0, ENVIRONMENT, TEXEL0_ALPHA, ENVIRONMENT, 0, 0, 0, 1,
+                        COMBINED, 0, SHADE, 0, 0, 0, 0, COMBINED);
+                }
+                for (i = 0; canopy && i < TERRAIN_WINDOW_COMMANDS; i++) {
+                    *D_801A90F0_1844F0++ = g[i];
+                }
+                g += TERRAIN_WINDOW_COMMANDS - 1;
+            } else if (op == G_VTX) { // always: pieces also use vertices loaded by the ones before them
+                *D_801A90F0_1844F0 = *g;
+                D_801A90F0_1844F0->words.w1 = (u32)vertices + (g->words.w1 & 0xFFFFFF);
+                D_801A90F0_1844F0++;
+            } else if (canopy && (op == G_TRI1 || op == G_TRI2)) {
+                *D_801A90F0_1844F0++ = *g;
+            }
+        }
+    }
+    if (filling) {
+        gEXPopEnvColor(D_801A90F0_1844F0++);
+        gEXPopCombineMode(D_801A90F0_1844F0++);
+    }
+}

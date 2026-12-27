@@ -9,6 +9,35 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
 
 ## [Unreleased]
 
+### Changed
+- Keyboard: Space also advances and skips dialogue and confirms answers, the same as E, so the hand stays on the keys.
+  Holding it stops at a question instead of answering it. Backspace still works.
+- Keyboard: Q goes back in every menu, next to E, which confirms. R turns the pages of the pause menu (it wraps around,
+  so one key is enough) and its hint only shows on the screens that have pages. Backspace still works.
+- Lock-on: when the target dies, the lock moves on to the next enemy near you, also one just past the edge of the
+  screen, and pressing the button at that moment no longer drops it. A distant enemy in line with the camera no longer
+  wins over one close by.
+- Third person camera in narrow passages and doorways: it keeps more distance, tilts down and widens the view, so Mega
+  Man stays visible instead of the camera ending up inside his head.
+
+### Fixed
+- Life and weapon energy gauges drawn too big and out of place in widescreen after starting with NEW GAME: the frame
+  was stretched like a menu background and left its bars behind.
+- After Reset in the pause menu, the title, Options and Load Data screens show the button legend and use the menu
+  buttons again.
+- Cutscenes with nothing drawn at the sides in widescreen after starting with NEW GAME (among them the ones after the
+  first boss and inside the ship).
+- A band next to the minimap arrow that came and went with the direction of the camera.
+- Sky showing through holes in the wall of trees in the ship landing cutscene.
+- The full screen dungeon map fills the width in widescreen instead of leaving black bars.
+- MISSION START with gray bars at the sides in widescreen.
+- The close-up of the door mechanism in the two tower cutscenes (forest and lake) showed the sky at the sides in
+  widescreen.
+- The night scene with the three servbots at the gate no longer flickers. The original game swaps two tints every
+  frame, which a CRT blends into one; the scene now uses that blend.
+- The Game Over screen no longer shows a button legend.
+- Red dots on the title screen and pink outlines on the opening's clouds without the HD texture pack.
+
 ## [0.2.0-beta] - 2026-12-27
 
 ### Added
