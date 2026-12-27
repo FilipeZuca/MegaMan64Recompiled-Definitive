@@ -27,7 +27,7 @@ points, and lock-on follows the parts of an enemy that take damage.
 
 | Free camera | Over-the-shoulder aim |
 |---|---|
-| <img src="docs/images/free-camera.gif" width="440" alt="Running through the city with the free camera"> | <img src="docs/images/aim.jpg" width="440" alt="Mega Man aiming the buster over the shoulder"> |
+| <img src="docs/images/free-camera.gif" width="380" alt="Running through the city with the free camera"> | <img src="docs/images/aim.jpg" width="380" alt="Mega Man aiming the buster over the shoulder"> |
 
 ### First person
 
@@ -55,7 +55,7 @@ The title, Load Data and pause screens fill the sides instead of showing black b
 
 | Title | Load Data |
 |---|---|
-| <img src="docs/images/title-widescreen.jpg" width="440" alt="Title screen in widescreen"> | <img src="docs/images/load-data-widescreen.jpg" width="440" alt="Load Data screen in widescreen"> |
+| <img src="docs/images/title-widescreen.jpg" width="380" alt="Title screen in widescreen"> | <img src="docs/images/load-data-widescreen.jpg" width="380" alt="Load Data screen in widescreen"> |
 
 ### And more
 
