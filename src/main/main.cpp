@@ -30,6 +30,7 @@
 #include "recomp_ui.h"
 #include "recomp_input.h"
 #include "zelda_config.h"
+#include "zelda_debug.h"
 #include "zelda_sound.h"
 #include "zelda_render.h"
 #include "zelda_support.h"
@@ -45,6 +46,7 @@
 #include "../../patches/sound.h"
 #include "../../patches/misc_funcs.h"
 #include "../../patches/mouse_camera.h"
+#include "../../patches/stage_select.h"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -593,6 +595,17 @@ int main(int argc, char** argv) {
             extern bool zelda64_autostart; // ui_launcher.cpp
             zelda64_autostart = true;
         }
+        else if (strcmp(argv[i], "--stage") == 0 && i + 1 < argc)
+        {
+            // Opens the game in a stage of assets/stages.json, by its id.
+            extern bool zelda64_autostart; // ui_launcher.cpp
+            zelda64_autostart = true;
+            if (!zelda64::start_stage(argv[++i]))
+            {
+                fprintf(stderr, "Unknown stage: %s\n", argv[i]);
+                return EXIT_FAILURE;
+            }
+        }
         else if (strcmp(argv[i], "--show-console") == 0)
         {
             if (GetConsoleWindow() == nullptr)
@@ -679,6 +692,11 @@ int main(int argc, char** argv) {
     REGISTER_FUNC(recomp_set_pad_menu);
     REGISTER_FUNC(recomp_get_definitive);
     REGISTER_FUNC(recomp_get_hd_textures);
+    REGISTER_FUNC(recomp_stage_pending);
+    REGISTER_FUNC(recomp_stage_start);
+    REGISTER_FUNC(recomp_stage_end);
+    REGISTER_FUNC(recomp_stage_note_slot);
+    REGISTER_FUNC(recomp_stage_invincible);
     REGISTER_FUNC(recomp_get_camera_distance_presses);
     REGISTER_FUNC(recomp_get_mouse_camera_wheel);
     //REGISTER_FUNC(recomp_get_inverted_axes);

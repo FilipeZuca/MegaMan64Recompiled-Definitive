@@ -6,6 +6,7 @@
 #include "recomp.h"
 #include "recomp_input.h"
 #include "zelda_config.h"
+#include "zelda_debug.h"
 #include "recomp_ui.h"
 #include "librecomp/mods.hpp"
 #include "SDL.h"
@@ -300,6 +301,11 @@ bool sdl_event_filter(void* userdata, SDL_Event* event) {
                     recomp::mods::enable_mod(pack, on);
                     printf("[F8] texturas HD %s\n", on ? "ligadas" : "desligadas");
                     fflush(stdout);
+                }
+                // F5 starts the current stage of the Debug tab again.
+                if (keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_F5 && zelda64::get_debug_mode_enabled() &&
+                    !recompui::is_context_capturing_input()) {
+                    zelda64::repeat_stage();
                 }
                 // F locks on to an enemy, like R3 (fixed key).
                 if (zelda64::get_definitive_mode() == zelda64::DefinitiveMode::On &&

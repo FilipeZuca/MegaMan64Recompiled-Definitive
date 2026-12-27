@@ -62,6 +62,8 @@ The title, Load Data and pause screens fill the sides instead of showing black b
 - **Movement:** dodge in the direction you push, sprint, and pull in dropped zenny and energy from further away.
 - **Graphics:** 3x draw distance, no cracks between ground pieces, high frame rates and resolutions.
 - **Mods:** code mods (`.nrm`) and texture packs (`.rtz`), installed and switched in the Mods menu.
+- **Stage select:** jump to any cutscene, map, dungeon or boss, without touching your save. Close the game, set
+  `"debug_mode": true` in `general.json` and open **Options → Debug**.
 - **Prefer the original feel?** Set **Options → General → Definitive Features** to **Off** for the game's own camera,
   controls and button icons. The graphics fixes and mods stay.
 

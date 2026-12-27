@@ -768,3 +768,38 @@ text = """
 		*ctx = savedCtx;
 	}
 """
+
+# Stage select (patches/stage_select.c): the main task's loop, right after the logic of the frame, in the game and on the title.
+[[patches.hook]]
+func = "func_8003E1B8_195B8"
+before_vram = 0x8003E21C
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		stage_select_game(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""
+
+[[patches.hook]]
+func = "func_8005D240_38640"
+before_vram = 0x8005D494
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		stage_select_title(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""
+
+[[patches.hook]]
+func = "func_80060690_3BA90"
+before_vram = 0x80060690
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		stage_select_event(rdram, ctx);
+		savedCtx.r4 = ctx->r2;
+		*ctx = savedCtx;
+	}
+"""

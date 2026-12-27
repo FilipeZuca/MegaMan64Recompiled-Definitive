@@ -544,31 +544,18 @@ bool zelda64::get_low_health_beeps_enabled() {
 
 struct DebugContext {
     Rml::DataModelHandle model_handle;
-    std::vector<std::string> area_names;
-    std::vector<std::string> scene_names;
-    std::vector<std::string> entrance_names; 
-    int area_index = 0;
-    int scene_index = 0;
-    int entrance_index = 0;
-    int set_time_day = 1;
-    int set_time_hour = 12;
-    int set_time_minute = 0;
+    std::string stage_group = "cutscene";
+    std::vector<zelda64::Stage> stages; // the ones in stage_group
     bool debug_enabled = false;
 
-    DebugContext() {
-        for (const auto& area : zelda64::game_warps) {
-            area_names.emplace_back(area.name);
+    void update_stages() {
+        stages.clear();
+        for (const zelda64::Stage& stage : zelda64::get_stages()) {
+            if (stage.group == stage_group) {
+                stages.push_back(stage);
+            }
         }
-        update_warp_names();
-    }
-
-    void update_warp_names() {
-        scene_names.clear();
-        for (const auto& scene : zelda64::game_warps[area_index].scenes) {
-            scene_names.emplace_back(scene.name);
-        }
-        
-        entrance_names = zelda64::game_warps[area_index].scenes[scene_index].entrances;
+        model_handle.DirtyVariable("stages");
     }
 };
 
@@ -676,37 +663,6 @@ public:
                     : recomp::InputDevice::Controller;
                 controls_model_handle.DirtyVariable("input_device_is_keyboard");
                 controls_model_handle.DirtyVariable("inputs");
-            });
-            
-        recompui::register_event(listener, "area_index_changed",
-            [](const std::string& param, Rml::Event& event) {
-                debug_context.area_index = event.GetParameter<int>("value", 0);
-                debug_context.scene_index = 0;
-                debug_context.entrance_index = 0;
-                debug_context.update_warp_names();
-                debug_context.model_handle.DirtyVariable("scene_index");
-                debug_context.model_handle.DirtyVariable("entrance_index");
-                debug_context.model_handle.DirtyVariable("scene_names");
-                debug_context.model_handle.DirtyVariable("entrance_names");
-            });
-            
-        recompui::register_event(listener, "scene_index_changed",
-            [](const std::string& param, Rml::Event& event) {
-                debug_context.scene_index = event.GetParameter<int>("value", 0);
-                debug_context.entrance_index = 0;
-                debug_context.update_warp_names();
-                debug_context.model_handle.DirtyVariable("entrance_index");
-                debug_context.model_handle.DirtyVariable("entrance_names");
-            });
-
-        recompui::register_event(listener, "do_warp",
-            [](const std::string& param, Rml::Event& event) {
-                zelda64::do_warp(debug_context.area_index, debug_context.scene_index, debug_context.entrance_index);
-            });
-
-        recompui::register_event(listener, "set_time",
-            [](const std::string& param, Rml::Event& event) {
-                zelda64::set_time(debug_context.set_time_day, debug_context.set_time_hour, debug_context.set_time_minute);
             });
     }
 
@@ -1122,24 +1078,41 @@ public:
         // Bind the debug mode enabled flag.
         constructor.Bind("debug_enabled", &debug_context.debug_enabled);
         
-        // Register the array type for string vectors.
-        constructor.RegisterArray<std::vector<std::string>>();
-        
-        // Bind the warp parameter indices
-        constructor.Bind("area_index", &debug_context.area_index);
-        constructor.Bind("scene_index", &debug_context.scene_index);
-        constructor.Bind("entrance_index", &debug_context.entrance_index);
+        auto stage_handle = constructor.RegisterStruct<zelda64::Stage>();
+        stage_handle.RegisterMember("id", &zelda64::Stage::id);
+        stage_handle.RegisterMember("name", &zelda64::Stage::name);
+        stage_handle.RegisterMember("opens", &zelda64::Stage::opens);
+        stage_handle.RegisterMember("mark", &zelda64::Stage::mark);
+        constructor.RegisterArray<std::vector<zelda64::Stage>>();
+        constructor.Bind("stages", &debug_context.stages);
 
-        // Bind the vectors for warp names
-        constructor.Bind("area_names", &debug_context.area_names);
-        constructor.Bind("scene_names", &debug_context.scene_names);
-        constructor.Bind("entrance_names", &debug_context.entrance_names);
-
-        constructor.Bind("debug_time_day", &debug_context.set_time_day);
-        constructor.Bind("debug_time_hour", &debug_context.set_time_hour);
-        constructor.Bind("debug_time_minute", &debug_context.set_time_minute);
+        constructor.BindFunc("stage_group",
+            [](Rml::Variant& out) { out = debug_context.stage_group; },
+            [](const Rml::Variant& in) {
+                debug_context.stage_group = in.Get<std::string>();
+                debug_context.update_stages();
+            });
+        constructor.BindFunc("stage_invincible",
+            [](Rml::Variant& out) { out = std::string{ zelda64::get_stage_invincible() ? "On" : "Off" }; },
+            [](const Rml::Variant& in) { zelda64::set_stage_invincible(in.Get<std::string>() == "On"); });
+        constructor.BindEventCallback("start_stage",
+            [](Rml::DataModelHandle model_handle, Rml::Event& event, const Rml::VariantList& inputs) {
+                zelda64::start_stage(inputs.at(0).Get<std::string>());
+                close_config_menu();
+                if (!ultramodern::is_game_started()) {
+                    extern bool zelda64_autostart; // ui_launcher.cpp
+                    zelda64_autostart = true;
+                    recompui::hide_all_contexts();
+                }
+            });
+        constructor.BindEventCallback("mark_stage",
+            [](Rml::DataModelHandle model_handle, Rml::Event& event, const Rml::VariantList& inputs) {
+                zelda64::cycle_stage_mark(inputs.at(0).Get<std::string>());
+                debug_context.update_stages();
+            });
 
         debug_context.model_handle = constructor.GetModelHandle();
+        debug_context.update_stages();
     }
 
     void make_bindings(Rml::Context* context) override {

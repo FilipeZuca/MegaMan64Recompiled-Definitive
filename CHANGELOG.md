@@ -9,7 +9,15 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
 
 ## [Unreleased]
 
+### Added
+- Stage select, in the Debug tab (only with debug mode on): 64 cutscenes, 64 maps, 40 dungeon areas and 20 boss fights in
+  story order, one click to jump to any of them. Mega Man arrives with the life, weapons and items of your save, on a
+  copy of it, so your save never changes. F5 repeats the stage, a switch keeps him from dying, and each stage can be
+  marked OK or Bug (kept in `stage_marks.json`). `--stage <id>` on the command line opens the game right in a stage; the
+  ids are in `assets/stages.json`. Two cutscenes that don't work yet are listed but disabled.
+
 ### Changed
+- Debug mode: the interface debugger opens with F12 instead of F8, which is the HD pack key.
 - Keyboard: Space also advances and skips dialogue and confirms answers, the same as E, so the hand stays on the keys.
   Holding it stops at a question instead of answering it. Backspace still works.
 - Keyboard: Q goes back in every menu, next to E, which confirms. R turns the pages of the pause menu (it wraps around,

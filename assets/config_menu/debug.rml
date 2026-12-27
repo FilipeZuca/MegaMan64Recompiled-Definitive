@@ -3,106 +3,38 @@
     </head>
     <body>
         <form class="config__form">
-            <div class="config__wrapper">
-                <div class="config-debug">
-                    <div class="config-debug__scroll">
-                        <div class="config-debug-option">
-                            <label
-                                class="config-debug-option__label"
-                            >
-                                <div>Warp</div>
-                            </label>
-                            <div class="config-debug__option-split">
-                                <div class="config-debug__option-controls">
-                                    <div class="config-debug__select-wrapper">
-                                        <div class="config-debug__select-label"><div>Region</div></div>
-                                        <select data-value="area_index" onchange="area_index_changed" id="area_index_select" style="nav-up: #tab_debug">
-                                            <option data-for="area, i : area_names" data-attr-value="i">{{area}}</option>
-                                        </select>
-                                    </div>
-                                    <div class="config-debug__select-wrapper">
-                                        <div class="config-debug__select-label"><div>Scene</div></div>
-                                        <select data-value="scene_index" onchange="scene_index_changed">
-                                            <option data-for="scene, i : scene_names" data-attr-value="i">{{scene}}</option>
-                                        </select>
-                                    </div>
-                                    <div class="config-debug__select-wrapper">
-                                        <div class="config-debug__select-label"><div>Entrance</div></div>
-                                        <select data-value="entrance_index">
-                                            <option data-for="entrance, i : entrance_names" data-attr-value="i">{{entrance}}</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="config-debug__option-trigger">
-                                    <button
-                                        class="icon-button icon-button--success" onclick="do_warp"
-                                    >
-                                        <svg src="icons/Arrow.svg" />
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="config-debug-option">
-                            <label
-                                class="config-debug-option__label"
-                            >
-                                <div>Set time</div>
-                            </label>
-                            <div class="config-debug__option-split">
-                                <div class="config-debug__option-controls">
-                                    <div class="config-option__range-wrapper config-debug__select-wrapper config-option__list">
-                                        <div class="config-debug__select-label"><div>Day: {{debug_time_day}}</div></div>
-                                        <input
-                                            data-event-blur="set_cur_config_index(-1)"
-                                            data-event-focus="set_cur_config_index(1)"
-                                            class="nav-vert"
-                                            id="debug_time_set_day"
-                                            type="range"
-                                            data-value="debug_time_day"
-                                            min="0"
-                                            max="7"
-                                        />
-                                    </div>
-                                    <div class="config-option__range-wrapper config-debug__select-wrapper config-option__list">
-                                        <div class="config-debug__select-label"><div>Hour: {{debug_time_hour}}</div></div>
-                                        <input
-                                            data-event-blur="set_cur_config_index(-1)"
-                                            data-event-focus="set_cur_config_index(1)"
-                                            class="nav-vert"
-                                            id="debug_time_set_hour"
-                                            type="range"
-                                            data-value="debug_time_hour"
-                                            min="0"
-                                            max="23"
-                                        />
-                                    </div>
-                                    <div class="config-option__range-wrapper config-debug__select-wrapper config-option__list">
-                                        <div class="config-debug__select-label"><div>Minute: {{debug_time_minute}}</div></div>
-                                        <input
-                                            data-event-blur="set_cur_config_index(-1)"
-                                            data-event-focus="set_cur_config_index(1)"
-                                            class="nav-vert"
-                                            id="debug_time_set_minute"
-                                            type="range"
-                                            data-value="debug_time_minute"
-                                            min="0"
-                                            max="59"
-                                        />
-                                    </div>
-                                </div>
-                                <div class="config-debug__option-trigger">
-                                    <button
-                                        class="icon-button icon-button--success" onclick="set_time"
-                                    >
-                                        <svg src="icons/Arrow.svg" />
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
+            <div class="config-debug">
+                <div class="config-option">
+                    <label class="config-option__title">Stage Select</label>
+                    <div class="config-option__list">
+                        <input type="radio" name="stage_group" data-checked="stage_group" value="cutscene" id="stage_group_cutscene" style="nav-up: #tab_debug; nav-down: #stage_invincible_on"/>
+                        <label class="config-option__tab-label" for="stage_group_cutscene">Cutscenes</label>
+                        <input type="radio" name="stage_group" data-checked="stage_group" value="map" id="stage_group_map" style="nav-up: #tab_debug; nav-down: #stage_invincible_on"/>
+                        <label class="config-option__tab-label" for="stage_group_map">Maps</label>
+                        <input type="radio" name="stage_group" data-checked="stage_group" value="dungeon" id="stage_group_dungeon" style="nav-up: #tab_debug; nav-down: #stage_invincible_on"/>
+                        <label class="config-option__tab-label" for="stage_group_dungeon">Dungeons</label>
+                        <input type="radio" name="stage_group" data-checked="stage_group" value="boss" id="stage_group_boss" style="nav-up: #tab_debug; nav-down: #stage_invincible_on"/>
+                        <label class="config-option__tab-label" for="stage_group_boss">Bosses</label>
                     </div>
+                </div>
+                <div class="config-option">
+                    <label class="config-option__title">Can't Die in Stages</label>
+                    <div class="config-option__list">
+                        <input type="radio" name="stage_invincible" data-checked="stage_invincible" value="On" id="stage_invincible_on" style="nav-up: #stage_group_cutscene; nav-down: #stage_0"/>
+                        <label class="config-option__tab-label" for="stage_invincible_on">On</label>
+                        <input type="radio" name="stage_invincible" data-checked="stage_invincible" value="Off" id="stage_invincible_off" style="nav-up: #stage_group_cutscene; nav-down: #stage_0"/>
+                        <label class="config-option__tab-label" for="stage_invincible_off">Off</label>
+                    </div>
+                </div>
+                <p class="stage-note">Jumping to a stage ends the current game: anything you haven't saved is lost. Stages run on a copy of your save, which is never changed. F5 repeats the stage. The box on the right marks a stage as OK or Bug.</p>
+                <div class="config-debug__scroll stage-list">
+                    <div class="stage-row" data-for="stage, i : stages">
+                        <button class="stage-row__go" data-attr-id="'stage_' + i" data-style-nav-up="i == 0 ? '#stage_invincible_on' : 'auto'" data-attrif-disabled="!stage.opens" data-event-click="start_stage(stage.id)">{{stage.name}}</button>
+                        <button class="stage-row__mark" data-style-nav-up="i == 0 ? '#stage_invincible_on' : 'auto'" data-class-stage-row__mark--ok="stage.mark == 'ok'" data-class-stage-row__mark--bug="stage.mark == 'bug'" data-event-click="mark_stage(stage.id)">{{stage.mark == '' ? '-' : stage.mark}}</button>
+                    </div>
+                    <p class="stage-note" data-if="stages.size == 0">Nothing here yet.</p>
                 </div>
             </div>
         </form>
     </body>
 </template>
-    
