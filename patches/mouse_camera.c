@@ -2486,6 +2486,27 @@ static void modern_pad(u8* pad, u16 prevRaw) {
     *(u16*)pad = out;
 }
 
+// Options screen, "Turn" and "Slide": the game's text says "Z/R", but strafing is a single button here (L1 with the
+// stick, A/D on the keyboard), so the text shows the L icon the prompt packs draw for it. The packs leave Z and R blank
+// for the sake of "Z+R". Definitive Features off plays with the original icons, so the original text comes back too.
+static void options_strafe_text(void) {
+    static const u8 value[2][5] = {
+        { 0x58, 0x4E, 0x5A, 0xA0, 4 },  // "Z/R", then the pixels up to "Control Stick"
+        { 0x59, 0x4F, 0x4F, 0xA0, 11 }, // "L  "
+    };
+    static const u8 hint[2][11] = {
+        { 0x58, 0x4E, 0x5A, 0x4F, 0x16, 0x45, 0x44, 0x44, 0x3F, 0x3D, 0x43 }, // "Z/R Buttons"
+        { 0x59, 0x4F, 0x16, 0x45, 0x44, 0x44, 0x3F, 0x3D, 0x4F, 0x4F, 0x4F }, // "L Button   "
+    };
+    s32 on = gDefinitive != 0;
+    if (*(volatile u8*)0x800B13F4 == value[on][0]) {
+        return;
+    }
+    bcopy(value[on], (void*)0x800B13F4, sizeof(value[on]));
+    bcopy(hint[on], (void*)0x800B1503, sizeof(hint[on]));
+    bcopy(hint[on], (void*)0x800B155B, sizeof(hint[on]));
+}
+
 // Same as the original: copy each raw pad into the game's 8 byte slot and set pressed = held & ~previous held (+6).
 RECOMP_PATCH void func_80093140_6E540(u8* pads) {
     u32 i;
@@ -2503,6 +2524,7 @@ RECOMP_PATCH void func_80093140_6E540(u8* pads) {
         if (i == 0) {
             recomp_set_pad_menu(pad_menu_context());
             gDefinitive = recomp_get_definitive();
+            options_strafe_text();
             gHdTextures = recomp_get_hd_textures();
         }
         // gDbgPadOn = 2 injects the buttons as bound (before the modern layout), 1 as the game sees them.

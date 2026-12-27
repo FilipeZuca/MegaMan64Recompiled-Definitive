@@ -26,6 +26,8 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
   Man stays visible instead of the camera ending up inside his head.
 
 ### Fixed
+- Options: the "Turn" and "Slide" lines had an empty space where the strafe button goes. They now show L1, LB or A/D,
+  following the device in use.
 - Life and weapon energy gauges drawn too big and out of place in widescreen after starting with NEW GAME: the frame
   was stretched like a menu background and left its bars behind.
 - After Reset in the pause menu, the title, Options and Load Data screens show the button legend and use the menu
