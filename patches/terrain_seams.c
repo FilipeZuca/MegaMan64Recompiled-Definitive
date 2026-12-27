@@ -64,8 +64,9 @@ RECOMP_PATCH Mtx* func_8002C5A4_79A4(TerrainMatrix* in, Mtx* out) {
     tmp.t[2] <<= 16;
 
     //@recomp Exact tile placement. The game rounds every tile's translation to an integer after concatenating it with
-    // the view matrix, so neighbors end up up to a unit apart (the thin lines on the ground). Tiles sit on a 256 grid in
-    // the world, so the position is recovered, snapped to the grid, and the translation is rebuilt with the fraction kept.
+    // the view matrix, so neighbors end up up to two units apart (the thin lines on the ground). Tiles sit on a 256 grid
+    // in the world (flat ones on a 128 grid in height, the only kind that gets here without its sums), so the position is
+    // recovered, snapped to the grid, and the translation is rebuilt with the fraction kept.
     if (sTerrainTile && gSeamSums && sTileSumMask == 7) {
         s32 i, ok = 1, n[3];
         for (i = 0; i < 3; i++) {
@@ -92,16 +93,16 @@ RECOMP_PATCH Mtx* func_8002C5A4_79A4(TerrainMatrix* in, Mtx* out) {
         s32 py = (v[1] * dx + v[4] * dy + v[7] * dz) >> 12;
         s32 pz = (v[2] * dx + v[5] * dy + v[8] * dz) >> 12;
         s32 sx = ((px + 128) >> 8) << 8, sz = ((pz + 128) >> 8) << 8;
-        s32 sy = ((py + 128) >> 8) << 8; // raised areas sit on the same 256 grid (e.g. -512)
+        s32 sy = ((py + 64) >> 7) << 7; // flat tiles: height = 128 * (map entry bits 8-12)
         s32 ex = px - sx, ez = pz - sz;
-        if (ex >= -40 && ex <= 40 && ez >= -40 && ez <= 40 && py - sy >= -40 && py - sy <= 40) { // far tiles: the estimate drifts with distance
+        if (ex >= -60 && ex <= 60 && ez >= -60 && ez <= 60 && py - sy >= -60 && py - sy <= 60) { // far tiles: the estimate drifts with distance
             s64 e0 = ((s64)v[0] * sx + (s64)v[1] * sy + (s64)v[2] * sz) << 4;
             s64 e1 = ((s64)v[3] * sx + (s64)v[4] * sy + (s64)v[5] * sz) << 4;
             s64 e2 = ((s64)v[6] * sx + (s64)v[7] * sy + (s64)v[8] * sz) << 4;
             s32 n0 = (s32)(e0 + ((s64)vt[0] << 16)), n1 = (s32)(e1 + ((s64)vt[1] << 16)), n2 = (s32)(e2 + ((s64)vt[2] << 16));
-            // Only trust it when it lands within a unit and a half of what the game computed.
-            if (n0 - tmp.t[0] < 0x18000 && tmp.t[0] - n0 < 0x18000 && n1 - tmp.t[1] < 0x18000 && tmp.t[1] - n1 < 0x18000 &&
-                n2 - tmp.t[2] < 0x18000 && tmp.t[2] - n2 < 0x18000) {
+            // Only trust it when it lands within two units of what the game computed (it floors x/z and y apart).
+            if (n0 - tmp.t[0] < 0x20000 && tmp.t[0] - n0 < 0x20000 && n1 - tmp.t[1] < 0x20000 && tmp.t[1] - n1 < 0x20000 &&
+                n2 - tmp.t[2] < 0x20000 && tmp.t[2] - n2 < 0x20000) {
                 tmp.t[0] = n0;
                 tmp.t[1] = n1;
                 tmp.t[2] = n2;

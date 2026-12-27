@@ -119,6 +119,7 @@ extern u8 D_80210B62_1EBF62;
 // stay out of view until an animation (shooting, special weapons) swings them up, like a shooter's viewmodel. The torso,
 // hips and legs (0, 8-14) and the head (1) are hidden so the camera can sit behind the head without seeing them.
 #define FIRST_PERSON_PART_MASK ((1 << 3) | (1 << 4) | (1 << 6) | (1 << 7))
+#define FIRST_PERSON_PUNCH_PAD 2 // drawn in towns: without it the punching forearm's open end floats in view
 #define PLAYER_COMBAT_STATE(p) (*(u8*)((p) + 0x171)) // Zero in towns, where Mega Man kicks instead of shooting.
 
 // Angle units applied per (sensitivity scaled) mouse pixel.
@@ -2909,6 +2910,8 @@ s32 gFpBusterDown = 4;    // live: first person buster offset, down / ahead (wor
 s32 gFpBusterAhead = 0;
 s32 gFpOtherDown = 2;     // live: the other arm while running with the buster up, down / ahead
 s32 gFpOtherAhead = 0;
+s32 gFpPunchRight = 14;   // live: the punching arm in towns, right / down (its shoulder pad stays at the view's edge)
+s32 gFpPunchDown = 4;
 s32 gFpKick = 25; // live: buster kick on a shot while walking, in tenths of sFpKick (0 = off)
 #define FP_KICK_FRAMES 8
 static const s8 sFpKick[FP_KICK_FRAMES] = { 3, 7, 10, 8, 5, 2, 0, 0 }; // per frame of the shot animation (6-7: the aim hold)
@@ -3021,7 +3024,10 @@ static void draw_megaman_part(u8* player, PsxMatrix* view, s32 bone, s32 part, u
         // Walking or aiming, the buster is drawn from the kept pose (aimed and standing, a new shot restarts the
         // animation, whose first frames drop the arm out of view). It would stay still when firing: a fresh shot (the
         // shot leaves at frame 2-3) kicks it back and up, then it settles.
-        bool kept = sFpArmValid && busterUp && (walking || !buster || sFpAimHeld);
+        // Jumping on the move plays the walking buster animation too: only the standing one is drawn as it is. (Not aiming,
+        // fp_buster_active has checked the bank.)
+        bool kept = sFpArmValid && busterUp && (walking || !buster || sFpAimHeld ||
+                    *(u32*)(player + 0xF8) != ((u32*)AIM_POSE_BANKS[AIM_POSE_BANK])[0]);
         if (buster && kept && fp_buster_active(player) && player[0x100] < FP_KICK_FRAMES) {
             s32 kick = sFpKick[player[0x100]] * gFpKick / 10;
             ahead -= kick;
@@ -3041,6 +3047,15 @@ static void draw_megaman_part(u8* player, PsxMatrix* view, s32 bone, s32 part, u
         } else {
             turn_bone(boneMtx, boneVec, 0, 0, 0, aheadX, down, aheadZ, &turnedMtx, &turnedVec);
         }
+        boneMtx = &turnedMtx;
+        boneVec = &turnedVec;
+    }
+
+    // First person punch (towns): the whole arm moved aside so it reaches the edge of the view.
+    if (view == &sViewmodelView && PLAYER_COMBAT_STATE(player) == 0 && bone >= FIRST_PERSON_PUNCH_PAD && bone <= 4) {
+        s32 facing = PLAYER_YAW(player) + 0x800; // camera convention
+        turn_bone(boneMtx, boneVec, 0, 0, 0, (gFpPunchRight * func_80032498_D898(facing)) >> 12, gFpPunchDown,
+                  (-gFpPunchRight * func_800324B4_D8B4(facing)) >> 12, &turnedMtx, &turnedVec);
         boneMtx = &turnedMtx;
         boneVec = &turnedVec;
     }
@@ -3065,6 +3080,7 @@ RECOMP_PATCH void func_80039FE0_153E0(u8* player) {
     //@recomp In first person the camera sits inside the head, so the head, helmet and face are hidden and the rest of
     // the body is drawn through the viewmodel camera.
     bool firstPerson = sFirstPersonActive && sMouseCameraFrames > 0;
+    u32 fpParts = FIRST_PERSON_PART_MASK | (PLAYER_COMBAT_STATE(player) == 0 ? 1 << FIRST_PERSON_PUNCH_PAD : 0);
     // A wall pulled the third person camera into Mega Man's head: hide the head instead of filling the view with hair.
     bool hideHead = !firstPerson && sFreeCameraActive && sMouseCameraFrames > 0 && sCameraInHead;
 
@@ -3088,7 +3104,7 @@ RECOMP_PATCH void func_80039FE0_153E0(u8* player) {
                 if (!(hideHead && part == MEGAMAN_HEAD_BONE)) {
                     draw_megaman_part(player, view, part, part, MEGAMAN_PART_GFX_TAG(part));
                 }
-            } else if ((FIRST_PERSON_PART_MASK & (1 << part)) && !(sFpProbe && fp_arm_slot(part) >= 0)) {
+            } else if ((fpParts & (1 << part)) && !(sFpProbe && fp_arm_slot(part) >= 0)) {
                 draw_megaman_part(player, &sViewmodelView, part, part, MEGAMAN_VIEWMODEL_GFX_TAG(part));
             }
         }
