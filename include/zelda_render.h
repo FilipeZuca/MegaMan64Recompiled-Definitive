@@ -46,6 +46,12 @@ namespace zelda64 {
         bool RT64SamplePositionsSupported();
         bool RT64HighPrecisionFBEnabled();
 
+        // Distance from the camera to what the player aims at, for the depth of field. 0 when not aiming.
+        void set_aim_distance(int32_t distance);
+
+        // Strength of the real shadow of Mega Man, from 0 to 1.
+        void set_player_shadow_strength(float strength);
+
         void trigger_texture_pack_update();
         void enable_texture_pack(const recomp::mods::ModContext& context, const recomp::mods::ModHandle& mod);
         void disable_texture_pack(const recomp::mods::ModHandle& mod);

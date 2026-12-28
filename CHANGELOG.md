@@ -15,9 +15,19 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
   copy of it, so your save never changes. F5 repeats the stage, a switch keeps him from dying, and each stage can be
   marked OK or Bug (kept in `stage_marks.json`). `--stage <id>` on the command line opens the game right in a stage; the
   ids are in `assets/stages.json`. Two cutscenes that don't work yet are listed but disabled.
-- Graphics menu: **Ambient Occlusion** and **Bloom** (Off / Low / High, both Off by default). The first darkens corners
-  and the places where things meet the ground, the second makes the brightest parts of the scene glow. They only touch
-  the 3D scene, never the HUD, dialogue or menus, and change right away without Apply.
+- Graphics menu: seven optional effects, all Off by default. **Ambient Occlusion** darkens corners and the places
+  where things meet the ground. **Shadows** gives characters, enemies and objects a shadow with their real shape on
+  the ground and the walls, sharp where it starts and softer farther away. It replaces the round shadow of the
+  original game, which only Mega Man keeps, in the air, so you can see where you will land. **Cloud Shadows** makes
+  the shadows of the clouds drift slowly over everything outdoors. **Water** gives the lake and the sea waves,
+  reflections of the sky and the scene, sunlight on the waves and foam around what touches them. **Global
+  Illumination** lets the ground, the walls and the characters tint what is around them with their color. **Bloom**
+  makes the bright parts of the scene glow. **Depth of Field** (Off / Cutscenes / Always) keeps the characters sharp
+  and blurs what is far behind them; with Always, it also focuses on your target while you aim, and only softens the
+  far distance the rest of the time. They only touch the 3D scene, never the HUD, dialogue or menus, and change right
+  away without Apply.
+- Settings menu: **See Game** (V on the keyboard, Y / △ on a controller, or a click on the hint) shrinks the menu to a
+  narrow column with only the options, so the game shows what each one changes. The same button brings the full menu back.
 
 ### Changed
 - Debug mode: the interface debugger opens with F12 instead of F8, which is the HD pack key.
@@ -37,6 +47,12 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
   Man stays visible instead of the camera ending up inside his head.
 
 ### Fixed
+- Characters and objects always use their detailed model. The game swapped them for simpler ones a few steps away, which
+  showed as a sudden change of shape.
+- The cutscene on top of the ocean tower: the sea fades into a haze at the horizon. It ended in a jagged edge, with the
+  clouds of the sky showing through the water.
+- Settings menu: with the keyboard or a controller the General tab stopped at Background Input and skipped Field of View,
+  and the voice and sound effects volumes couldn't be reached.
 - Settings: going down from the Graphics tab with a controller or the keyboard skipped straight to the last options. It
   now starts at the first one, and the list scrolls.
 - Options: the "Turn" and "Slide" lines had an empty space where the strafe button goes. They now show L1, LB or A/D,

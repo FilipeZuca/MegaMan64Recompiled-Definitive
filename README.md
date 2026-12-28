@@ -102,7 +102,9 @@ The controls menu rebinds most buttons. Aim, lock-on, sprint, the view swap and 
 
 Options added by this edition: **Definitive Features** (on / off), **Modern Camera** (off / third / first person),
 **Field of View**, **First Person Strafe**, **Fog** (off / subtle), **Texture Filter** (three-point / bilinear /
-sharp ground), **Ambient Occlusion** and **Bloom** (off / low / high, both off by default).
+sharp ground), **Ambient Occlusion**, **Shadows**, **Cloud Shadows**, **Global Illumination**, **Water** and **Bloom** (off / low / high) and
+**Depth of Field** (off / cutscenes / always). The effects are all off by default. **See Game** (V, or Y / △) shrinks the
+menu to a narrow column so you can watch the game change while you try them.
 
 ## FAQ
 

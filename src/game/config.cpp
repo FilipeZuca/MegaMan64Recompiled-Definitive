@@ -244,7 +244,12 @@ bool save_general_config(const std::filesystem::path& path) {
     config_json["first_person_fog_mode"] = zelda64::get_first_person_fog_mode();
     config_json["texture_filter_mode"] = zelda64::get_texture_filter_mode();
     config_json["ambient_occlusion"] = zelda64::get_ambient_occlusion_level();
+    config_json["contact_shadows"] = zelda64::get_contact_shadow_level();
+    config_json["cloud_shadows"] = zelda64::get_cloud_shadow_level();
+    config_json["global_illumination"] = zelda64::get_global_illumination_level();
+    config_json["water"] = zelda64::get_water_level();
     config_json["bloom"] = zelda64::get_bloom_level();
+    config_json["depth_of_field"] = zelda64::get_depth_of_field_mode();
     config_json["mouse_camera_fov"] = zelda64::get_mouse_camera_fov();
     config_json["debug_mode"] = zelda64::get_debug_mode_enabled();
 
@@ -265,7 +270,12 @@ void set_general_settings_from_json(const nlohmann::json& config_json) {
     zelda64::set_first_person_fog_mode(from_or_default(config_json, "first_person_fog_mode", zelda64::FirstPersonFogMode::Off));
     zelda64::set_texture_filter_mode(from_or_default(config_json, "texture_filter_mode", zelda64::TextureFilterMode::Bilinear));
     zelda64::set_ambient_occlusion_level(from_or_default(config_json, "ambient_occlusion", zelda64::EffectLevel::Off));
+    zelda64::set_contact_shadow_level(from_or_default(config_json, "contact_shadows", zelda64::EffectLevel::Off));
+    zelda64::set_cloud_shadow_level(from_or_default(config_json, "cloud_shadows", zelda64::EffectLevel::Off));
+    zelda64::set_global_illumination_level(from_or_default(config_json, "global_illumination", zelda64::EffectLevel::Off));
+    zelda64::set_water_level(from_or_default(config_json, "water", zelda64::EffectLevel::Off));
     zelda64::set_bloom_level(from_or_default(config_json, "bloom", zelda64::EffectLevel::Off));
+    zelda64::set_depth_of_field_mode(from_or_default(config_json, "depth_of_field", zelda64::DepthOfFieldMode::Off));
     zelda64::set_mouse_camera_fov(from_or_default(config_json, "mouse_camera_fov", 70));
     zelda64::set_debug_mode_enabled(from_or_default(config_json, "debug_mode", false));
 }

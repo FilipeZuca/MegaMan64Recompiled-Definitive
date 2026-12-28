@@ -692,6 +692,9 @@ int main(int argc, char** argv) {
     REGISTER_FUNC(recomp_set_pad_menu);
     REGISTER_FUNC(recomp_get_definitive);
     REGISTER_FUNC(recomp_get_hd_textures);
+    REGISTER_FUNC(recomp_get_shadows);
+    REGISTER_FUNC(recomp_set_aim_distance);
+    REGISTER_FUNC(recomp_set_player_shadow);
     REGISTER_FUNC(recomp_stage_pending);
     REGISTER_FUNC(recomp_stage_start);
     REGISTER_FUNC(recomp_stage_end);

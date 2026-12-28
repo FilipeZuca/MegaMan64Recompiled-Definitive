@@ -1,7 +1,9 @@
+#include <atomic>
 #include <memory>
 #include <cstring>
 #include <variant>
 #include <algorithm>
+#include <unordered_set>
 
 #define HLSL_CPU
 #include "hle/rt64_application.h"
@@ -321,12 +323,166 @@ zelda64::renderer::RT64Context::RT64Context(uint8_t* rdram, ultramodern::rendere
 
 zelda64::renderer::RT64Context::~RT64Context() = default;
 
+// The shadows need a light that stays put in the world while the camera turns. It comes from above and a little to the
+// side in every place. Down is positive in the game's world.
+constexpr float scene_light_direction[3] = { 0.507f, -0.761f, 0.406f };
+constexpr float scene_light_right[3] = { -0.625f, 0.0f, 0.781f }; // Perpendicular to it.
+constexpr float world_up[3] = { 0.0f, -1.0f, 0.0f };
+
+// Matrix tags of patches/tag_helper.h that cast shadows: actors, static actors, bosses, Mega Man and drops.
+constexpr uint32_t shadow_caster_tags = (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5);
+
+// View of the scene: rotation in 3x3 s16 (4.12, one row per view axis) and translation in 3 s32 after them.
+constexpr uint32_t view_matrix = 0x1D4760;
+constexpr uint32_t view_translation = view_matrix + 0x14;
+
+// The game draws everything already in view space, so the camera's rotation is read from its view matrix.
+static interop::float3 rotate_to_view(const uint8_t* rdram, const float (&direction)[3]) {
+    float view[3];
+    for (int row = 0; row < 3; row++) {
+        view[row] = 0.0f;
+        for (int column = 0; column < 3; column++) {
+            const uint32_t address = view_matrix + (row * 3 + column) * sizeof(int16_t);
+            view[row] += *reinterpret_cast<const int16_t*>(rdram + (address ^ 2)) / 4096.0f * direction[column];
+        }
+    }
+    return { view[0], view[1], view[2] };
+}
+
+// Position of the origin of the world in that same view space.
+static interop::float3 world_origin(const uint8_t* rdram) {
+    const int32_t* translation = reinterpret_cast<const int32_t*>(rdram + view_translation);
+    return { float(translation[0]), float(translation[1]), float(translation[2]) };
+}
+
+// Indoors the game draws no sky. The flags of a layer are bit 0 for active and bit 1 for drawn.
+static bool is_outdoors(const uint8_t* rdram) {
+    constexpr uint32_t sky_layers = 0x204430;
+    constexpr uint32_t sky_layer_size = 0x38;
+    constexpr uint32_t sky_layer_count = 11;
+    constexpr uint32_t scene_address = 0x1BC438; // u8 scene and u8 area.
+
+    // Places with a sky and a roof.
+    switch ((rdram[scene_address ^ 3] << 8) | rdram[(scene_address + 1) ^ 3]) {
+    case 0x0B00: case 0x0B04: // Cabins of the Bonnes' boats in the lake.
+    case 0x1500: // Their cabin in the epilogue.
+    case 0x1601: // Bridge of the Flutter.
+    case 0x1701: case 0x1702: // Bridges of the Flutter and of the Gesellschaft in their battle.
+    case 0x1901: // Hangar of the old city.
+    case 0x1D00: case 0x1D01: case 0x1D02: // Underground city.
+        return false;
+    }
+
+    for (uint32_t i = 0; i < sky_layer_count; i++) {
+        if ((rdram[(sky_layers + i * sky_layer_size) ^ 3] & 3) == 3) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Hashes that RT64 gives to the textures of the water, or to their palettes where the game animates the texture itself.
+static const std::unordered_set<uint64_t> water_textures = {
+    0x9c671adb5247a995, // Sea around the tower of the tutorial.
+    0x0052fbcc51590e9f, // Lake.
+};
+
+// Counts the times the camera jumps: it moves or turns more in one frame than it could by moving there.
+static uint32_t count_view_cuts(const uint8_t* rdram) {
+    static float previous[12] = {};
+    static uint32_t cuts = 0;
+    float view[12];
+    for (int i = 0; i < 9; i++) {
+        view[i] = *reinterpret_cast<const int16_t*>(rdram + ((view_matrix + i * sizeof(int16_t)) ^ 2)) / 4096.0f;
+    }
+
+    // Position of the camera in the world: the translation rotated back.
+    for (int axis = 0; axis < 3; axis++) {
+        view[9 + axis] = 0.0f;
+        for (int row = 0; row < 3; row++) {
+            view[9 + axis] -= view[row * 3 + axis] * float(*reinterpret_cast<const int32_t*>(rdram + view_translation + row * sizeof(int32_t)));
+        }
+    }
+
+    constexpr float cut_distance = 300.0f;
+    constexpr float cut_cosine = 0.9f;
+    const float forward = view[6] * previous[6] + view[7] * previous[7] + view[8] * previous[8];
+    const float moved = std::hypot(view[9] - previous[9], view[10] - previous[10], view[11] - previous[11]);
+    if ((forward < cut_cosine) || (moved > cut_distance)) {
+        cuts++;
+    }
+
+    std::copy(std::begin(view), std::end(view), previous);
+    return cuts;
+}
+
+static std::atomic<float> player_shadow_strength = 1.0f;
+
+void zelda64::renderer::set_player_shadow_strength(float strength) {
+    player_shadow_strength = strength;
+}
+
+// The game only reports it while its gameplay camera runs, so it lasts a few frames.
+static std::atomic<int32_t> aim_distance = 0;
+static std::atomic<int32_t> aim_distance_frames = 0;
+
+void zelda64::renderer::set_aim_distance(int32_t distance) {
+    aim_distance = distance;
+    aim_distance_frames = 4;
+}
+
+// Cutscenes focus on the characters. While playing there is only a light blur far away, which also hides how things show up
+// there, and aiming focuses on what is under the crosshair.
+template <typename Extended>
+static void set_depth_of_field(Extended& extended, const uint8_t* rdram) {
+    constexpr uint32_t event_active = 0x1BC5B0; // u8, 1 while a cutscene plays.
+    constexpr float far_distance = 3000.0f;
+    constexpr float far_strength = 0.25f;
+    constexpr float aim_strength = 0.6f;
+    constexpr float aim_distance_min = 600.0f; // Around the player it is always sharp.
+    constexpr float aim_margin = 1.15f; // Enemies are thicker than the point under the crosshair.
+    const int32_t frames = aim_distance_frames.load();
+    const float aim = (frames > 0) ? float(aim_distance.load()) : 0.0f;
+    aim_distance_frames = std::max(frames - 1, 0);
+
+    // Mega Man, characters and objects, drops, shots, effects and sprites.
+    extended.depthOfFieldTags = shadow_caster_tags | (1 << 6) | (1 << 7) | (1 << 9) | (1 << 13);
+    extended.depthOfFieldDistance = (aim > 0.0f) ? std::max(aim * aim_margin, aim_distance_min) : far_distance;
+    extended.depthOfFieldStrength = (aim > 0.0f) ? aim_strength : far_strength;
+
+    const zelda64::DepthOfFieldMode mode = zelda64::get_depth_of_field_mode();
+    if (mode == zelda64::DepthOfFieldMode::Off) {
+        extended.depthOfFieldMode = 0;
+    }
+    else if (rdram[event_active ^ 3] != 0) {
+        extended.depthOfFieldMode = 2;
+    }
+    else {
+        extended.depthOfFieldMode = (mode == zelda64::DepthOfFieldMode::Always) ? 1 : 0;
+    }
+}
+
 void zelda64::renderer::RT64Context::send_dl(const OSTask* task) {
     check_texture_pack_actions();
     // Live switch from the Graphics menu; RT64 reads this flag while building each frame.
     app->userConfig.threePointFiltering = zelda64::get_texture_filter_mode() == zelda64::TextureFilterMode::ThreePoint;
     app->state->extended.ambientOcclusionLevel = static_cast<uint8_t>(zelda64::get_ambient_occlusion_level());
+    app->state->extended.contactShadowLevel = static_cast<uint8_t>(zelda64::get_contact_shadow_level());
+    app->state->extended.cloudShadowLevel = is_outdoors(app->core.RDRAM) ? static_cast<uint8_t>(zelda64::get_cloud_shadow_level()) : 0;
+    app->state->extended.waterLevel = static_cast<uint8_t>(zelda64::get_water_level());
+    app->state->extended.waterTextures = &water_textures;
+    app->state->extended.globalIlluminationLevel = static_cast<uint8_t>(zelda64::get_global_illumination_level());
     app->state->extended.bloomLevel = static_cast<uint8_t>(zelda64::get_bloom_level());
+    set_depth_of_field(app->state->extended, app->core.RDRAM);
+    app->state->extended.viewCutCount = count_view_cuts(app->core.RDRAM);
+    app->state->extended.lightDirection = rotate_to_view(app->core.RDRAM, scene_light_direction);
+    app->state->extended.lightRight = rotate_to_view(app->core.RDRAM, scene_light_right);
+    app->state->extended.worldOrigin = world_origin(app->core.RDRAM);
+    app->state->extended.worldUp = rotate_to_view(app->core.RDRAM, world_up);
+    app->state->extended.shadowCasterTags = shadow_caster_tags;
+    app->state->extended.fadingCasterTags = 1 << 4; // Mega Man.
+    app->state->extended.fadingCasterStrength = player_shadow_strength;
     app->state->rsp->reset();
     app->interpreter->loadUCodeGBI(task->t.ucode & 0x3FFFFFF, task->t.ucode_data & 0x3FFFFFF, true);
     app->processDisplayLists(app->core.RDRAM, task->t.data_ptr & 0x3FFFFFF, 0, true);

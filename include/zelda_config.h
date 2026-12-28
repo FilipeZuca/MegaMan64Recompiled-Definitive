@@ -179,8 +179,33 @@ namespace zelda64 {
 
     EffectLevel get_ambient_occlusion_level();
     void set_ambient_occlusion_level(EffectLevel level);
+    EffectLevel get_contact_shadow_level();
+    void set_contact_shadow_level(EffectLevel level);
+    EffectLevel get_cloud_shadow_level();
+    void set_cloud_shadow_level(EffectLevel level);
+    EffectLevel get_global_illumination_level();
+    void set_global_illumination_level(EffectLevel level);
+    EffectLevel get_water_level();
+    void set_water_level(EffectLevel level);
     EffectLevel get_bloom_level();
     void set_bloom_level(EffectLevel level);
+
+    // When the background gets out of focus.
+    enum class DepthOfFieldMode {
+        Off,
+        Cutscenes,
+        Always,
+        OptionCount
+    };
+
+    NLOHMANN_JSON_SERIALIZE_ENUM(zelda64::DepthOfFieldMode, {
+        {zelda64::DepthOfFieldMode::Off, "Off"},
+        {zelda64::DepthOfFieldMode::Cutscenes, "Cutscenes"},
+        {zelda64::DepthOfFieldMode::Always, "Always"}
+    });
+
+    DepthOfFieldMode get_depth_of_field_mode();
+    void set_depth_of_field_mode(DepthOfFieldMode mode);
 
     FirstPersonStrafeMode get_first_person_strafe_mode();
     void set_first_person_strafe_mode(FirstPersonStrafeMode mode);

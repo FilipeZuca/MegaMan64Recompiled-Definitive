@@ -532,6 +532,38 @@ func = "func_8003912C_1452C"
 vram = 0x80039CDC
 value = 0x00000000 # nop
 
+# Characters and objects always use their detailed model. The game swaps it for a simpler one 701 units from the camera
+# (0x2BD) and for the simplest at 1801 (0x709), and the swap shows. The level goes to model+0xF.
+[[patches.instruction]]
+func = "func_8003A2EC_156EC"
+vram = 0x8003A458
+value = 0x28627FFF # slti $v0, $v1, 0x7FFF
+
+[[patches.instruction]]
+func = "func_8003A2EC_156EC"
+vram = 0x8003A460
+value = 0x28627FFF # slti $v0, $v1, 0x7FFF
+
+[[patches.instruction]]
+func = "func_8003AB60_15F60"
+vram = 0x8003AD68
+value = 0x28627FFF # slti $v0, $v1, 0x7FFF
+
+[[patches.instruction]]
+func = "func_8003AB60_15F60"
+vram = 0x8003AD70
+value = 0x28627FFF # slti $v0, $v1, 0x7FFF
+
+[[patches.instruction]]
+func = "func_8003AFB0_163B0"
+vram = 0x8003B054
+value = 0x28627FFF # slti $v0, $v1, 0x7FFF
+
+[[patches.instruction]]
+func = "func_8003AFB0_163B0"
+vram = 0x8003B05C
+value = 0x28627FFF # slti $v0, $v1, 0x7FFF
+
 # Servbots at the downtown gate - the game darkens the scene with blue (0,0,48) on one framebuffer and grey 64 (black at
 # the same strength) on the other, to blend on a CRT; it flickers on a monitor. Give both the mean colour, (0,0,24).
 [[patches.instruction]]
@@ -610,7 +642,7 @@ value = 0x240D7FFF # addiu $t5, $zero, 0x7FFF
 # Tutorial sea (ovl2) - func_8023BFF0 draws the sea as a 16x16 grid of 4096-unit quads and skips each one whose centre
 # is deeper than 0x3BFF or off a 4:3 screen. The original's far plane and fog hid where that stops; with the longer
 # draw distance and widescreen the sea ended in steps with sky under it. Deeper limit, wider screen bounds, and the grid
-# follows the camera (sea_follow_camera in tag_terrain.c) so the sea never ends.
+# follows the camera (sea_follow_camera in tag_terrain.c). The edge that is left goes behind a haze (sea_haze).
 [[patches.instruction]]
 func = "func_8023BFF0_ovl2"
 vram = 0x8023C2F4
@@ -635,6 +667,28 @@ value = 0x24420600 # addiu $v0, $v0, 0x600 (was 0x1B7)
 func = "func_8023BFF0_ovl2"
 vram = 0x8023C380
 value = 0x2C420C00 # sltiu $v0, $v0, 0xC00 (was 0x36F)
+
+[[patches.hook]]
+func = "func_8023BFF0_ovl2"
+before_vram = 0x8023C014
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		sea_haze(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""
+
+[[patches.hook]]
+func = "func_8023BFF0_ovl2"
+before_vram = 0x8023C4C4
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		sea_haze(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""
 
 [[patches.hook]]
 func = "func_8023BFF0_ovl2"

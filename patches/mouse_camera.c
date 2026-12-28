@@ -2980,6 +2980,32 @@ void mouse_camera_player_input(void) {
     }
 }
 
+// Tells the depth of field what to focus on: what is under the crosshair while the aim button is held, or the locked target.
+#define AIM_DISTANCE_UNKNOWN 2000 // The game's own lock-on and look mode, or aiming without a weapon: its longest lock-on.
+static void report_aim_distance(Vec3i* eye) {
+    u8* player = D_802049B0_1DFDB0;
+    s32 distance = 0;
+    s32 point[3];
+
+    if (sAiming || sFpAimHeld || (sFocusTarget != NULL && (sFirstPersonActive || sFreeCameraActive))) {
+        distance = AIM_DISTANCE_UNKNOWN;
+        if (sAimPointValid) {
+            point[0] = (s32)sAimPoint[0];
+            point[1] = (s32)sAimPoint[1];
+            point[2] = (s32)sAimPoint[2];
+        } else if (sFocusTarget != NULL) {
+            focus_point(sFocusTarget, FOCUS_TARGET_HEIGHT, point);
+        }
+        if (sAimPointValid || sFocusTarget != NULL) {
+            float x = point[0] - eye->x, y = point[1] - eye->y, z = point[2] - eye->z;
+            distance = (s32)__builtin_sqrtf(x * x + y * y + z * z) + 1;
+        }
+    } else if (sLastMode == MOUSE_CAMERA_OFF && player[0x8] == 1 && player[0x9] == 0xE) {
+        distance = AIM_DISTANCE_UNKNOWN;
+    }
+    recomp_set_aim_distance(distance);
+}
+
 // camera_set_orbit
 RECOMP_PATCH void func_80032FC0_E3C0(Vec3i* target, s32 distance, s32 yaw, s32 pitch) {
     PsxMatrix* rot = &D_80210990_1EBD90[0];
@@ -3036,6 +3062,12 @@ RECOMP_PATCH void func_80032FC0_E3C0(Vec3i* target, s32 distance, s32 yaw, s32 p
     D_802043E0_1DF7E0.y = (s16)-offset.y;
     D_80195E90_171290[2] = -offset.z;
     D_802043E0_1DF7E0.z = (s16)-offset.z;
+
+    //@recomp What the depth of field focuses on.
+    if (target == &localTarget) {
+        Vec3i eye = { -offset.x, -offset.y, -offset.z };
+        report_aim_distance(&eye);
+    }
 
     func_80030AA0_BEA0(view, &offset, &viewOffset);
     D_80206B58_1E1F58[0] = viewOffset.x;

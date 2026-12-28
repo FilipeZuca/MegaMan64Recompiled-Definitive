@@ -471,6 +471,29 @@ scrollbarhorizontal sliderbar {
 .centered-page__controls > label > span:first-child {
   margin-right: 4dp;
 }
+.centered-page__controls .centered-page__see-game:hover {
+  color: #F2F2F2;
+  cursor: pointer;
+}
+
+.centered-page.see-game {
+  background-color: rgba(0, 0, 0, 0);
+}
+.centered-page.see-game .centered-page__modal {
+  flex: 0 1 640dp;
+  margin: 0;
+}
+.centered-page.see-game tabs,
+.centered-page.see-game .config__icon-buttons,
+.centered-page.see-game .input-config__visual-wrapper,
+.centered-page.see-game .config__wrapper + .config__wrapper {
+  display: none;
+}
+.centered-page.see-game #menu_mods > * > *:first-child > *:first-child,
+.centered-page.see-game #menu_mods > * > *:nth-child(3) {
+  visibility: hidden;
+  position: absolute;
+}
 
 .control-option {
   color: #CCCCCC;

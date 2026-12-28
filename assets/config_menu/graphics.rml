@@ -313,7 +313,7 @@
                                 data-checked="ambient_occlusion"
                                 value="Off"
                                 id="ao_off"
-                                style="nav-up: #tf_three_point; nav-down: #bloom_off"
+                                style="nav-up: #tf_three_point; nav-down: #cs_off"
                             />
                             <label class="config-option__tab-label" for="ao_off">Off</label>
                             <input type="radio"
@@ -323,7 +323,7 @@
                                 data-checked="ambient_occlusion"
                                 value="Low"
                                 id="ao_low"
-                                style="nav-up: #tf_bilinear; nav-down: #bloom_low"
+                                style="nav-up: #tf_bilinear; nav-down: #cs_low"
                             />
                             <label class="config-option__tab-label" for="ao_low">Low</label>
                             <input type="radio"
@@ -333,45 +333,225 @@
                                 data-checked="ambient_occlusion"
                                 value="High"
                                 id="ao_high"
-                                style="nav-up: #tf_nearest_terrain; nav-down: #bloom_high"
+                                style="nav-up: #tf_nearest_terrain; nav-down: #cs_high"
                             />
                             <label class="config-option__tab-label" for="ao_high">High</label>
                         </div>
                     </div>
 
                     <div class="config-option" data-event-mouseover="set_cur_config_index(9)">
-                        <label class="config-option__title">Bloom</label>
+                        <label class="config-option__title">Shadows</label>
                         <div class="config-option__list">
                             <input type="radio"
                                 data-event-blur="set_cur_config_index(-1)"
                                 data-event-focus="set_cur_config_index(9)"
+                                name="contact-shadows"
+                                data-checked="contact_shadows"
+                                value="Off"
+                                id="cs_off"
+                                style="nav-up: #ao_off; nav-down: #clouds_off"
+                            />
+                            <label class="config-option__tab-label" for="cs_off">Off</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(9)"
+                                name="contact-shadows"
+                                data-checked="contact_shadows"
+                                value="Low"
+                                id="cs_low"
+                                style="nav-up: #ao_low; nav-down: #clouds_low"
+                            />
+                            <label class="config-option__tab-label" for="cs_low">Low</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(9)"
+                                name="contact-shadows"
+                                data-checked="contact_shadows"
+                                value="High"
+                                id="cs_high"
+                                style="nav-up: #ao_high; nav-down: #clouds_high"
+                            />
+                            <label class="config-option__tab-label" for="cs_high">High</label>
+                        </div>
+                    </div>
+
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(10)">
+                        <label class="config-option__title">Cloud Shadows</label>
+                        <div class="config-option__list">
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(10)"
+                                name="cloud-shadows"
+                                data-checked="cloud_shadows"
+                                value="Off"
+                                id="clouds_off"
+                                style="nav-up: #cs_off; nav-down: #gi_off"
+                            />
+                            <label class="config-option__tab-label" for="clouds_off">Off</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(10)"
+                                name="cloud-shadows"
+                                data-checked="cloud_shadows"
+                                value="Low"
+                                id="clouds_low"
+                                style="nav-up: #cs_low; nav-down: #gi_low"
+                            />
+                            <label class="config-option__tab-label" for="clouds_low">Low</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(10)"
+                                name="cloud-shadows"
+                                data-checked="cloud_shadows"
+                                value="High"
+                                id="clouds_high"
+                                style="nav-up: #cs_high; nav-down: #gi_high"
+                            />
+                            <label class="config-option__tab-label" for="clouds_high">High</label>
+                        </div>
+                    </div>
+
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(11)">
+                        <label class="config-option__title">Global Illumination</label>
+                        <div class="config-option__list">
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(11)"
+                                name="global-illumination"
+                                data-checked="global_illumination"
+                                value="Off"
+                                id="gi_off"
+                                style="nav-up: #clouds_off; nav-down: #water_off"
+                            />
+                            <label class="config-option__tab-label" for="gi_off">Off</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(11)"
+                                name="global-illumination"
+                                data-checked="global_illumination"
+                                value="Low"
+                                id="gi_low"
+                                style="nav-up: #clouds_low; nav-down: #water_low"
+                            />
+                            <label class="config-option__tab-label" for="gi_low">Low</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(11)"
+                                name="global-illumination"
+                                data-checked="global_illumination"
+                                value="High"
+                                id="gi_high"
+                                style="nav-up: #clouds_high; nav-down: #water_high"
+                            />
+                            <label class="config-option__tab-label" for="gi_high">High</label>
+                        </div>
+                    </div>
+
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(12)">
+                        <label class="config-option__title">Water</label>
+                        <div class="config-option__list">
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(12)"
+                                name="water"
+                                data-checked="water"
+                                value="Off"
+                                id="water_off"
+                                style="nav-up: #gi_off; nav-down: #bloom_off"
+                            />
+                            <label class="config-option__tab-label" for="water_off">Off</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(12)"
+                                name="water"
+                                data-checked="water"
+                                value="Low"
+                                id="water_low"
+                                style="nav-up: #gi_low; nav-down: #bloom_low"
+                            />
+                            <label class="config-option__tab-label" for="water_low">Low</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(12)"
+                                name="water"
+                                data-checked="water"
+                                value="High"
+                                id="water_high"
+                                style="nav-up: #gi_high; nav-down: #bloom_high"
+                            />
+                            <label class="config-option__tab-label" for="water_high">High</label>
+                        </div>
+                    </div>
+
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(13)">
+                        <label class="config-option__title">Bloom</label>
+                        <div class="config-option__list">
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(13)"
                                 name="bloom"
                                 data-checked="bloom"
                                 value="Off"
                                 id="bloom_off"
-                                style="nav-up: #ao_off; nav-down: #apply_button"
+                                style="nav-up: #water_off; nav-down: #dof_off"
                             />
                             <label class="config-option__tab-label" for="bloom_off">Off</label>
                             <input type="radio"
                                 data-event-blur="set_cur_config_index(-1)"
-                                data-event-focus="set_cur_config_index(9)"
+                                data-event-focus="set_cur_config_index(13)"
                                 name="bloom"
                                 data-checked="bloom"
                                 value="Low"
                                 id="bloom_low"
-                                style="nav-up: #ao_low; nav-down: #apply_button"
+                                style="nav-up: #water_low; nav-down: #dof_cutscenes"
                             />
                             <label class="config-option__tab-label" for="bloom_low">Low</label>
                             <input type="radio"
                                 data-event-blur="set_cur_config_index(-1)"
-                                data-event-focus="set_cur_config_index(9)"
+                                data-event-focus="set_cur_config_index(13)"
                                 name="bloom"
                                 data-checked="bloom"
                                 value="High"
                                 id="bloom_high"
-                                style="nav-up: #ao_high; nav-down: #apply_button"
+                                style="nav-up: #water_high; nav-down: #dof_always"
                             />
                             <label class="config-option__tab-label" for="bloom_high">High</label>
+                        </div>
+                    </div>
+
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(14)">
+                        <label class="config-option__title">Depth of Field</label>
+                        <div class="config-option__list">
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(14)"
+                                name="depth-of-field"
+                                data-checked="depth_of_field"
+                                value="Off"
+                                id="dof_off"
+                                style="nav-up: #bloom_off; nav-down: #apply_button"
+                            />
+                            <label class="config-option__tab-label" for="dof_off">Off</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(14)"
+                                name="depth-of-field"
+                                data-checked="depth_of_field"
+                                value="Cutscenes"
+                                id="dof_cutscenes"
+                                style="nav-up: #bloom_low; nav-down: #apply_button"
+                            />
+                            <label class="config-option__tab-label" for="dof_cutscenes">Cutscenes</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(14)"
+                                name="depth-of-field"
+                                data-checked="depth_of_field"
+                                value="Always"
+                                id="dof_always"
+                                style="nav-up: #bloom_high; nav-down: #apply_button"
+                            />
+                            <label class="config-option__tab-label" for="dof_always">Always</label>
                         </div>
                     </div>
 
@@ -417,7 +597,22 @@
                         Darkens corners, creases and the places where objects meet the ground. Applies immediately. <b>Low</b> stays close to the original look. <b>High</b> is much stronger.
                     </p>
                     <p data-if="cur_config_index == 9">
-                        Makes the brightest parts of the scene glow. Applies immediately. <b>Low</b> stays close to the original look. <b>High</b> is much stronger. The sky and the HUD never glow.
+                        Characters, enemies and objects cast a shadow with their real shape on the ground and the walls, instead of the round one of the original game. In the air Mega Man keeps the round one, so you can see where you will land. Applies immediately. <b>Low</b> is subtle. <b>High</b> is darker.
+                    </p>
+                    <p data-if="cur_config_index == 10">
+                        The shadows of the clouds drift slowly over the ground, the buildings and the characters while you are outdoors. Applies immediately. <b>Low</b> is subtle. <b>High</b> is darker.
+                    </p>
+                    <p data-if="cur_config_index == 11">
+                        Light bounces off the ground, the walls and the characters and tints what is around them with their color. Applies immediately. <b>Low</b> is subtle. <b>High</b> is much stronger.
+                    </p>
+                    <p data-if="cur_config_index == 12">
+                        The water of the lake and the sea gets waves, reflects the sky and the scene, shines in the sun and foams around what touches it. Applies immediately. <b>Low</b> is subtle. <b>High</b> is much stronger.
+                    </p>
+                    <p data-if="cur_config_index == 13">
+                        Makes the light parts of the scene glow, the brightest ones the most. Applies immediately. <b>Low</b> stays close to the original look. <b>High</b> is much stronger. The HUD never glows.
+                    </p>
+                    <p data-if="cur_config_index == 14">
+                        Blurs the background, like the lens of a movie camera. Applies immediately. <b>Cutscenes</b> keeps the focus on the characters in the scene. <b>Always</b> also softens what is very far away while you play, and what is behind your target while you aim.
                     </p>
                 </div>
             </div>
@@ -431,7 +626,7 @@
                         data-attrif-disabled="!options_changed"
                         onclick="apply_options"
                         id="apply_button"
-                        style="nav-up:#bloom_off"
+                        style="nav-up:#dof_off"
                     >
                         <div class="button__label">Apply<span class="prompt-font-sm">{{gfx_help__apply}}</span></div>
                     </button>

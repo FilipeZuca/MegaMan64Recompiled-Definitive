@@ -56,7 +56,7 @@
                                 data-checked="background_input_mode"
                                 value="On"
                                 id="bg_input_enabled"
-                                style="nav-up: #joystick_deadzone_input; nav-down: #film_grain_mode_on"
+                                style="nav-up: #joystick_deadzone_input; nav-down: #definitive_mode_on"
                             />
                             <label class="config-option__tab-label" for="bg_input_enabled">On</label>
 
@@ -68,7 +68,7 @@
                                 data-checked="background_input_mode"
                                 value="Off"
                                 id="bg_input_disabled"
-                                style="nav-up: #joystick_deadzone_input; nav-down: #film_grain_mode_off"
+                                style="nav-up: #joystick_deadzone_input; nav-down: #definitive_mode_off"
                             />
                             <label class="config-option__tab-label" for="bg_input_disabled">Off</label>
                         </div>
@@ -159,7 +159,7 @@
                                 type="range"
                                 min="0"
                                 max="100"
-                                style="flex: 1; margin: 0dp; nav-up: #mouse_camera_mode_off; nav-down: #first_person_strafe_mode_on"
+                                style="flex: 1; margin: 0dp; nav-up: #mouse_camera_mode_off; nav-down: #mouse_camera_fov_input"
                                 data-value="mouse_sensitivity"
                             />
                         </div>
@@ -178,7 +178,7 @@
                                 type="range"
                                 min="45"
                                 max="110"
-                                style="flex: 1; margin: 0dp;"
+                                style="flex: 1; margin: 0dp; nav-up: #mouse_sensitivity_input; nav-down: #first_person_strafe_mode_on"
                                 data-value="mouse_camera_fov"
                             />
                         </div>
@@ -196,7 +196,7 @@
                                 data-checked="first_person_strafe_mode"
                                 value="On"
                                 id="first_person_strafe_mode_on"
-                                style="nav-up: #mouse_sensitivity_input"
+                                style="nav-up: #mouse_camera_fov_input"
                             />
                             <label class="config-option__tab-label" for="first_person_strafe_mode_on">On</label>
 
@@ -208,7 +208,7 @@
                                 data-checked="first_person_strafe_mode"
                                 value="Off"
                                 id="first_person_strafe_mode_off"
-                                style="nav-up: #mouse_sensitivity_input"
+                                style="nav-up: #mouse_camera_fov_input"
                             />
                             <label class="config-option__tab-label" for="first_person_strafe_mode_off">Off</label>
                         </div>
@@ -226,6 +226,7 @@
                                 data-checked="first_person_fog_mode"
                                 value="Off"
                                 id="first_person_fog_mode_off"
+                                style="nav-up: #first_person_strafe_mode_on"
                             />
                             <label class="config-option__tab-label" for="first_person_fog_mode_off">Off</label>
 
@@ -237,6 +238,7 @@
                                 data-checked="first_person_fog_mode"
                                 value="Subtle"
                                 id="first_person_fog_mode_subtle"
+                                style="nav-up: #first_person_strafe_mode_off"
                             />
                             <label class="config-option__tab-label" for="first_person_fog_mode_subtle">Subtle</label>
                         </div>

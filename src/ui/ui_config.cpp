@@ -142,6 +142,7 @@ void recomp::config_menu_set_cont_or_kb(bool cont_interacted) {
             nav_help_model_handle.DirtyVariable("nav_help__navigate");
             nav_help_model_handle.DirtyVariable("nav_help__accept");
             nav_help_model_handle.DirtyVariable("nav_help__exit");
+            nav_help_model_handle.DirtyVariable("nav_help__see_game");
         }
 
         if (graphics_model_handle) {
@@ -150,8 +151,19 @@ void recomp::config_menu_set_cont_or_kb(bool cont_interacted) {
     }
 }
 
+std::string controller_button_to_string(SDL_GameControllerButton button); // input.cpp
+
+// The menu shrinks to a column with the options so the game shows what they change.
+static bool see_game = false;
+
+static void set_see_game(bool active) {
+    see_game = active;
+    nav_help_model_handle.DirtyVariable("see_game");
+}
+
 void close_config_menu_impl() {
     zelda64::save_config();
+    set_see_game(false);
 
     recompui::ContextId config_context = recompui::get_config_context_id();
     recompui::ContextId sub_menu_context = recompui::get_config_sub_menu_context_id();
@@ -430,7 +442,12 @@ void zelda64::set_texture_filter_mode(zelda64::TextureFilterMode mode) {
 }
 
 static std::atomic<zelda64::EffectLevel> ambient_occlusion_level = zelda64::EffectLevel::Off;
+static std::atomic<zelda64::EffectLevel> contact_shadow_level = zelda64::EffectLevel::Off;
+static std::atomic<zelda64::EffectLevel> cloud_shadow_level = zelda64::EffectLevel::Off;
+static std::atomic<zelda64::EffectLevel> global_illumination_level = zelda64::EffectLevel::Off;
+static std::atomic<zelda64::EffectLevel> water_level = zelda64::EffectLevel::Off;
 static std::atomic<zelda64::EffectLevel> bloom_level = zelda64::EffectLevel::Off;
+static std::atomic<zelda64::DepthOfFieldMode> depth_of_field_mode = zelda64::DepthOfFieldMode::Off;
 
 zelda64::EffectLevel zelda64::get_ambient_occlusion_level() {
     return ambient_occlusion_level.load();
@@ -443,6 +460,50 @@ void zelda64::set_ambient_occlusion_level(zelda64::EffectLevel level) {
     }
 }
 
+zelda64::EffectLevel zelda64::get_contact_shadow_level() {
+    return contact_shadow_level.load();
+}
+
+void zelda64::set_contact_shadow_level(zelda64::EffectLevel level) {
+    contact_shadow_level.store(level);
+    if (graphics_model_handle) {
+        graphics_model_handle.DirtyVariable("contact_shadows");
+    }
+}
+
+zelda64::EffectLevel zelda64::get_cloud_shadow_level() {
+    return cloud_shadow_level.load();
+}
+
+void zelda64::set_cloud_shadow_level(zelda64::EffectLevel level) {
+    cloud_shadow_level.store(level);
+    if (graphics_model_handle) {
+        graphics_model_handle.DirtyVariable("cloud_shadows");
+    }
+}
+
+zelda64::EffectLevel zelda64::get_global_illumination_level() {
+    return global_illumination_level.load();
+}
+
+void zelda64::set_global_illumination_level(zelda64::EffectLevel level) {
+    global_illumination_level.store(level);
+    if (graphics_model_handle) {
+        graphics_model_handle.DirtyVariable("global_illumination");
+    }
+}
+
+zelda64::EffectLevel zelda64::get_water_level() {
+    return water_level.load();
+}
+
+void zelda64::set_water_level(zelda64::EffectLevel level) {
+    water_level.store(level);
+    if (graphics_model_handle) {
+        graphics_model_handle.DirtyVariable("water");
+    }
+}
+
 zelda64::EffectLevel zelda64::get_bloom_level() {
     return bloom_level.load();
 }
@@ -451,6 +512,17 @@ void zelda64::set_bloom_level(zelda64::EffectLevel level) {
     bloom_level.store(level);
     if (graphics_model_handle) {
         graphics_model_handle.DirtyVariable("bloom");
+    }
+}
+
+zelda64::DepthOfFieldMode zelda64::get_depth_of_field_mode() {
+    return depth_of_field_mode.load();
+}
+
+void zelda64::set_depth_of_field_mode(zelda64::DepthOfFieldMode mode) {
+    depth_of_field_mode.store(mode);
+    if (graphics_model_handle) {
+        graphics_model_handle.DirtyVariable("depth_of_field");
     }
 }
 
@@ -664,8 +736,15 @@ public:
                             graphics_model_handle.DirtyVariable("options_changed");
                             apply_graphics_config();
                             break;
+                        case Rml::Input::KeyIdentifier::KI_V:
+                            set_see_game(!see_game);
+                            break;
                     }
                 }
+            });
+        recompui::register_event(listener, "toggle_see_game",
+            [](const std::string& param, Rml::Event& event) {
+                set_see_game(!see_game);
             });
         // This needs to be separate from `close_config_menu` so it ensures that the event is only on the target
         recompui::register_event(listener, "close_config_menu_backdrop",
@@ -756,12 +835,52 @@ public:
                 zelda64::set_ambient_occlusion_level(level);
             }
         );
+        constructor.BindFunc("contact_shadows",
+            [](Rml::Variant& out) { get_option(zelda64::get_contact_shadow_level(), out); },
+            [](const Rml::Variant& in) {
+                zelda64::EffectLevel level;
+                set_option(level, in);
+                zelda64::set_contact_shadow_level(level);
+            }
+        );
+        constructor.BindFunc("cloud_shadows",
+            [](Rml::Variant& out) { get_option(zelda64::get_cloud_shadow_level(), out); },
+            [](const Rml::Variant& in) {
+                zelda64::EffectLevel level;
+                set_option(level, in);
+                zelda64::set_cloud_shadow_level(level);
+            }
+        );
+        constructor.BindFunc("global_illumination",
+            [](Rml::Variant& out) { get_option(zelda64::get_global_illumination_level(), out); },
+            [](const Rml::Variant& in) {
+                zelda64::EffectLevel level;
+                set_option(level, in);
+                zelda64::set_global_illumination_level(level);
+            }
+        );
+        constructor.BindFunc("water",
+            [](Rml::Variant& out) { get_option(zelda64::get_water_level(), out); },
+            [](const Rml::Variant& in) {
+                zelda64::EffectLevel level;
+                set_option(level, in);
+                zelda64::set_water_level(level);
+            }
+        );
         constructor.BindFunc("bloom",
             [](Rml::Variant& out) { get_option(zelda64::get_bloom_level(), out); },
             [](const Rml::Variant& in) {
                 zelda64::EffectLevel level;
                 set_option(level, in);
                 zelda64::set_bloom_level(level);
+            }
+        );
+        constructor.BindFunc("depth_of_field",
+            [](Rml::Variant& out) { get_option(zelda64::get_depth_of_field_mode(), out); },
+            [](const Rml::Variant& in) {
+                zelda64::DepthOfFieldMode mode;
+                set_option(mode, in);
+                zelda64::set_depth_of_field_mode(mode);
             }
         );
         constructor.BindFunc("rr_manual_value",
@@ -1040,6 +1159,11 @@ public:
             } else {
                 out = PF_KEYBOARD_ESCAPE;
             }
+        });
+
+        constructor.Bind("see_game", &see_game);
+        constructor.BindFunc("nav_help__see_game", [](Rml::Variant& out) {
+            out = cont_active ? controller_button_to_string(recompui::see_game_button) : PF_KEYBOARD_V;
         });
 
         nav_help_model_handle = constructor.GetModelHandle();

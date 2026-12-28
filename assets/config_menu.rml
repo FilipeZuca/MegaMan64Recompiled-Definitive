@@ -33,7 +33,7 @@
 <body class="window">
 	<!-- <handle move_target="#document"> -->
 		<div id="window" class="rmlui-window" style="display:flex; flex-flow: column; background-color:rgba(0,0,0,0)" onkeydown="config_keydown">
-			<div class="centered-page" onclick="close_config_menu_backdrop">
+			<div class="centered-page" data-model="nav_help_model" data-class-see-game="see_game" onclick="close_config_menu_backdrop">
 				<div class="centered-page__modal">
 					<tabset class="tabs" id="config_tabset">
 						<tab class="tab" autofocus id="tab_general">
@@ -111,6 +111,10 @@
 					<label>
 						<span>Exit</span>
 						<span class="prompt-font-sm">{{nav_help__exit}}</span>
+					</label>
+					<label class="centered-page__see-game" onclick="toggle_see_game">
+						<span>{{see_game ? 'Full Menu' : 'See Game'}}</span>
+						<span class="prompt-font-sm">{{nav_help__see_game}}</span>
 					</label>
 					<!-- <label><span style="font-family:promptfont;">&#x21F3;</span> Navigate</label>
 					<label><span style="font-family:promptfont;">&#x21A7;</span> Accept</label> -->

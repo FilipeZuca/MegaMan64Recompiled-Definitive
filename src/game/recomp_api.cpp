@@ -73,6 +73,21 @@ extern "C" void recomp_get_hd_textures(uint8_t* rdram, recomp_context* ctx) {
     _return<s32>(ctx, recomp::mods::is_mod_enabled("mm64_hd_textures") ? 1 : 0);
 }
 
+// 1 while the characters cast real shadows (graphics menu).
+extern "C" void recomp_get_shadows(uint8_t* rdram, recomp_context* ctx) {
+    _return<s32>(ctx, zelda64::get_contact_shadow_level() != zelda64::EffectLevel::Off ? 1 : 0);
+}
+
+// Mega Man's real shadow fades out when he jumps, in percent (graphics menu).
+extern "C" void recomp_set_player_shadow(uint8_t* rdram, recomp_context* ctx) {
+    zelda64::renderer::set_player_shadow_strength(_arg<0, s32>(rdram, ctx) / 100.0f);
+}
+
+// What Mega Man aims at, for the depth of field (graphics menu).
+extern "C" void recomp_set_aim_distance(uint8_t* rdram, recomp_context* ctx) {
+    zelda64::renderer::set_aim_distance(_arg<0, s32>(rdram, ctx));
+}
+
 extern "C" void recomp_get_texture_filter(uint8_t* rdram, recomp_context* ctx) {
     _return<s32>(ctx, static_cast<s32>(zelda64::get_texture_filter_mode()));
 }

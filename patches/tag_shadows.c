@@ -4,9 +4,18 @@
 #include "gfx_patches.h"
 #include "tag_shadows.h"
 #include "tag_actors.h"
+#include "misc_funcs.h"
 
 //@recomp used to keep track of which actor created the shadow
 u32 sShadowTags[64];
+
+//@recomp index of Mega Man's shadow in the list, -1 when it isn't there.
+static s32 sPlayerShadow = -1;
+
+//@recomp with real shadows (graphics menu) nobody gets two: the round ones are gone, except for Mega Man in the air. There the
+//round one takes over between these heights, because it shows where he lands and the real one falls to the side.
+#define PLAYER_SHADOW_SWAP_START 24
+#define PLAYER_SHADOW_SWAP_END 104
 
 //process_shadows
 RECOMP_PATCH void func_800893E4_647E4(void) {
@@ -23,6 +32,8 @@ RECOMP_PATCH void func_800893E4_647E4(void) {
     s16 *unkVecPtr;
     ShadowBuff *shadowBuff;
     s32 *temp_s5;
+    s32 realShadows = recomp_get_shadows();
+    s32 playerShadow = 100;
 
     shadowArraySize = D_801A9064_184464;
     index = 0;
@@ -38,6 +49,18 @@ RECOMP_PATCH void func_800893E4_647E4(void) {
                 memcpy(&shadowBuff->x, ((u8 *) &D_801FEEC0_1DA2C0 + offset), 8);
                 shadowBuff->size = *((u16 *) ((u8 *) &D_801FEEC8_1DA2C8 + offset));
                 shadowBuff->opacity = *((u16 *) ((u8 *) &D_801FEECA_1DA2CA + offset));
+                //@recomp this is a height over the ground: opaque up to 64 and gone at 576.
+                if (realShadows) {
+                    s32 height = (s16)shadowBuff->opacity;
+                    s32 round = 0;
+                    if (index == sPlayerShadow && height > PLAYER_SHADOW_SWAP_START) {
+                        round = height < PLAYER_SHADOW_SWAP_END ? (height - PLAYER_SHADOW_SWAP_START) * 100 / (PLAYER_SHADOW_SWAP_END - PLAYER_SHADOW_SWAP_START) : 100;
+                        playerShadow = 100 - round;
+                    }
+                    if (height < 576) {
+                        shadowBuff->opacity = 576 - (576 - (height > 64 ? height : 64)) * round / 100;
+                    }
+                }
                 func_80031E5C_D25C(unkVecPtr);
                 memcpy(&D_802046A0_1DFAA0, &D_80206B58_1E1F58, 0x10);
                 memcpy(temp_s5, &shadowBuff->x, 8);
@@ -106,6 +129,8 @@ RECOMP_PATCH void func_800893E4_647E4(void) {
     }
     D_801DEB14_1B9F14 = D_801A9064_184464;
     D_801A9064_184464 = 0;
+    recomp_set_player_shadow(playerShadow);
+    sPlayerShadow = -1;
 }
 
 
@@ -180,6 +205,7 @@ RECOMP_PATCH void func_8003B2B4_166B4(PlayerState *arg0, s32 arg1, s32 arg2, s32
 
         //@recomp Embed actor number into shadow struct
         sShadowTags[shadowArraySize] = (u32) arg0;
+        sPlayerShadow = shadowArraySize;
 
         D_801A9064_184464 += 1;
     }

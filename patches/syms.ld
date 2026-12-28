@@ -75,3 +75,6 @@ recomp_stage_start = 0x8F000120;
 recomp_stage_end = 0x8F000124;
 recomp_stage_note_slot = 0x8F000128;
 recomp_stage_invincible = 0x8F00012C;
+recomp_get_shadows = 0x8F000130;
+recomp_set_aim_distance = 0x8F000134;
+recomp_set_player_shadow = 0x8F000138;

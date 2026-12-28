@@ -70,4 +70,33 @@
             margin-right: space(4);
         }
     }
+
+    .centered-page__see-game:hover {
+        color: $color-text;
+        cursor: pointer;
+    }
+}
+
+// Only a column with the options, so the game shows what they change.
+.centered-page.see-game {
+    background-color: $color-transparent;
+
+    .centered-page__modal {
+        flex: 0 1 space(640);
+        margin: 0;
+    }
+
+    tabs,
+    .config__icon-buttons,
+    .input-config__visual-wrapper,
+    .config__wrapper + .config__wrapper {
+        display: none;
+    }
+
+    // Leaves the selected mod with its switch. The list and the footer set their own display.
+    #menu_mods > * > *:first-child > *:first-child,
+    #menu_mods > * > *:nth-child(3) {
+        visibility: hidden;
+        position: absolute;
+    }
 }

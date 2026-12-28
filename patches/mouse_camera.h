@@ -28,6 +28,8 @@ DECLARE_FUNC(s32, recomp_get_first_person_fog);
 DECLARE_FUNC(s32, recomp_get_texture_filter);
 // Non-zero while a menu or dialogue reads the pad: the first person stick strafe (controls.cpp) is skipped.
 DECLARE_FUNC(void, recomp_set_pad_menu, s32 menu);
+// Distance from the camera to what Mega Man aims at, 0 when he doesn't aim. For the depth of field (Graphics menu).
+DECLARE_FUNC(void, recomp_set_aim_distance, s32 distance);
 // 1 with Definitive Features On (General menu), 0 for the base port's controls; read into gDefinitive once per frame.
 DECLARE_FUNC(s32, recomp_get_definitive);
 extern s32 gDefinitive;

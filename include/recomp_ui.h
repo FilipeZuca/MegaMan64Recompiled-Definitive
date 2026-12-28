@@ -123,6 +123,9 @@ namespace recompui {
     void update_supported_options();
     void toggle_fullscreen();
 
+    // Shrinks the settings menu so the game shows behind it. Any menu button bound to the same one goes first.
+    constexpr SDL_GameControllerButton see_game_button = SDL_CONTROLLER_BUTTON_Y;
+
     bool get_cont_active(void);
     void set_cont_active(bool active);
     void activate_mouse();
