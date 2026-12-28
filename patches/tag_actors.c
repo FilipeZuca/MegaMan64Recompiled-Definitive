@@ -64,7 +64,9 @@ RECOMP_PATCH void func_8003A9C4_15DC4(void) {
         index = actor->funcIndex;
         if ((index & actor->actorState & 2) != 0) {
             //@recomp Tag embedding before calling func
-            gCurrGfxTag = TAG_STATIC_ACTOR(actor);
+            // Doors, gates and platforms get another tag: only the loose props cast a shadow (crate, vending machine, trash can, box).
+            gCurrGfxTag = actor->actorType == 0x05 || actor->actorType == 0x18 || actor->actorType == 0x19 ||
+                          actor->actorType == 0x1C ? TAG_STATIC_ACTOR(actor) : TAG_FIXTURE(actor);
             // recomp_printf("Static Actor Tag=%X\n",gCurrGfxTag);
             funcs[(index & 0x1C) >> 2](&actor->actorModelPtr, index);
             gCurrGfxTag = 0;

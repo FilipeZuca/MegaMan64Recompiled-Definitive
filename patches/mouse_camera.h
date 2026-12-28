@@ -41,6 +41,7 @@ extern s32 gHdTextures;
 bool mouse_camera_adjust_projection(Mtx* projection, u16* perspNorm);
 bool mouse_camera_fog_factor(s32 start, s32 end, s32* mul, s32* off);
 void mouse_camera_draw_crosshair(void);
+s32* view_fraction(void);
 #endif
 
 #endif //MOUSE_CAMERA_H

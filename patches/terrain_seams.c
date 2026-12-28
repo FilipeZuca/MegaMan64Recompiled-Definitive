@@ -120,6 +120,15 @@ RECOMP_PATCH Mtx* func_8002C5A4_79A4(TerrainMatrix* in, Mtx* out) {
         }
     }
 placed:
+    //@recomp The view's translation has whole units, which made everything tremble while the camera moved.
+    {
+        s32* fraction = view_fraction();
+        if (fraction != NULL) {
+            tmp.t[0] += fraction[0];
+            tmp.t[1] += fraction[1];
+            tmp.t[2] += fraction[2];
+        }
+    }
     //@recomp Grow terrain tiles slightly so they overlap and hide the seams between them.
     if (sTerrainTile && !gDbgNoOverlap) {
         // The matrix is in view space, so the translation is the tile's offset from the camera.

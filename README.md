@@ -170,8 +170,7 @@ This list is kept current. Fixed items move to the [CHANGELOG](CHANGELOG.md).
 **Camera and view**
 
 - Third person: right next to a large enemy (like the tank) the camera can end up behind it.
-- First person: walking along corridors the view can shift a little (the eye is smoothed against the steps of
-  diagonal walls). In town some walls and backgrounds can go missing (the game's own culling was made for a narrower
+- First person: in town some walls and backgrounds can go missing (the game's own culling was made for a narrower
   view).
 - After loading a save next to Roll's car, the camera can start inside it until you move.
 - Fog differs between first person (off or subtle) and third person (the game's own) in dungeons.
@@ -180,7 +179,6 @@ This list is kept current. Fixed items move to the [CHANGELOG](CHANGELOG.md).
 
 - Some ground textures sharpen only up close.
 - Automatic dungeon doors briefly show geometry during their transition, in both views.
-- The sky moves in small steps at high frame rates (it is drawn as 2D rectangles that RT64 doesn't interpolate).
 - A thin blue line crosses the sky in the intro.
 - Some cutscenes have backgrounds made for 4:3 that don't cover a widescreen view (for example a red background).
 - The round shadow of a robot enemy is cut off (with **Shadows** off).

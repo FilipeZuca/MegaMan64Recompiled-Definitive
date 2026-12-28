@@ -15,6 +15,7 @@ extern u32 gCurrGfxTag;
 #define TERRAIN_XLU_TAG_ID 0xB
 #define SHADOW_TAG_ID 0xC
 #define SPRITE_TAG_ID 0xD
+#define FIXTURE_TAG_ID 0xE
 
 #define GET_TAG_ID(tag) (tag >> 28)
 #define ADDRESS_TAG(ptr) ((u32) (ptr) & 0x0FFFFFFF)
@@ -22,6 +23,7 @@ extern u32 gCurrGfxTag;
 
 #define TAG_ACTOR(actor) ((u32) (ACTOR_TAG_ID << 28 | (ADDRESS_TAG(actor))))
 #define TAG_STATIC_ACTOR(actor) ((u32) (STATIC_ACTOR_TAG_ID << 28 | (ADDRESS_TAG(actor))))
+#define TAG_FIXTURE(actor) ((u32) (FIXTURE_TAG_ID << 28 | (ADDRESS_TAG(actor))))
 #define TAG_BOSS_ACTOR(actor) ((u32) (BOSS_TAG_ID << 28 | (ADDRESS_TAG(actor))))
 #define TAG_MEGAMAN(actor) ((u32) (MEGAMAN_TAG_ID << 28 | (ADDRESS_TAG(actor))))
 #define TAG_DROPS(actor) ((u32) (DROPS_TAG_ID << 28 | (ADDRESS_TAG(actor))))

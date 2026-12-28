@@ -1,4 +1,5 @@
 #include "patches.h"
+#include "misc_funcs.h"
 #include "common_structs.h"
 #include "tag_helper.h"
 #include "gfx_patches.h"
@@ -618,7 +619,8 @@ RECOMP_PATCH void func_800276EC_2AEC(s32 arg0) {
                     {
                         s32 fogMul, fogOff;
                         if (mouse_camera_fog_factor(gfxContext->fogStart, gfxContext->fogEnd, &fogMul, &fogOff)) {
-                            gSPFogFactor(D_801A90F0_1844F0++, fogMul, fogOff);
+                            gEXSetFogFactor(D_801A90F0_1844F0, fogMul, fogOff);
+                            D_801A90F0_1844F0 += 2;
                         } else {
                             gSPFogPosition(D_801A90F0_1844F0++, gfxContext->fogStart, gfxContext->fogEnd);
                         }
@@ -698,6 +700,7 @@ RECOMP_PATCH void func_800276EC_2AEC(s32 arg0) {
         gDPFullSync(D_801A90F0_1844F0++);
         gSPEndDisplayList(D_801A90F0_1844F0++);
         D_800D6FBC_B23BC = (u32) D_801A90F0_1844F0 - (u32) D_800D6FB0_B23B0.dls[(u8) D_8020559C_1E099C];
+        recomp_capture_scene(D_800D6FB0_B23B0.dls[(u8) D_8020559C_1E099C], !skip_all_interpolation && !sTerrainWrapFrame && !skip_terrain_interpolation, view_fraction());
         func_80092C6C_6E06C(D_800D6FB0_B23B0.dls[(u8) D_8020559C_1E099C], D_800D6FBC_B23BC, 0, 0x40001U);
         D_8020559C_1E099C = 1 - (u8) D_8020559C_1E099C;
     }

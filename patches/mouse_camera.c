@@ -134,9 +134,10 @@ extern u8 D_80210B62_1EBF62;
 #define FIRST_PERSON_PITCH_MAX 0x380
 // Mega Man is ~130 units tall and his head bone sits ~116 units above his feet.
 #define FIRST_PERSON_EYE_HEIGHT 122
-// The first person camera sits this far behind the head (the body is hidden), so walls Mega Man walks up to stay
-// beyond the near plane instead of being cut open. The viewmodel arms still use a view at the head.
-#define FIRST_PERSON_BACK_OFFSET 32
+// The first person camera sits this far behind the head (the body is hidden). Mega Man's collision keeps his center 32 units
+// from every wall, and this plus the near plane's corners stays inside that at any angle and field of view, so no wall is
+// cut open and nothing has to push the view off his head. The viewmodel arms still use a view at the head.
+#define FIRST_PERSON_BACK_OFFSET 16
 // The game's near plane is ~190 units, which would clip Mega Man's own arms in first person, and his back when the
 // third person camera aims over his shoulder or zooms in. The fog is rebuilt for the near plane in use
 // (mouse_camera_fog_factor). First person keeps it close so walls at the side of the view aren't cut open; third
@@ -162,6 +163,14 @@ static PsxMatrix sViewmodelView;
 static float sFirstPersonPitch = 0.0f;
 static float sThirdPersonPitchOffset = 0.0f;
 static float sYawRemainder = 0.0f;
+// The angles of the game are 1/4096ths of a turn (about two pixels) and its distances whole units (several pixels on what is
+// close), so slow turns moved by uneven little jumps. This is what the camera of this frame has besides those.
+static float sFineYaw, sFinePitch, sFineX, sFineZ, sFineDistance;
+static s32 sFineAngles = -1; // D_80204400's x and y the angles belong to.
+#define PACK_ANGLES(angles) ((((angles).x & 0xFFF) << 12) | ((angles).y & 0xFFF))
+// 16.16 fractions of the translations of the gameplay and first person views, and of the piece of Mega Man being drawn.
+static s32 sGameplayFraction[3], sViewmodelFraction[3], sPartFraction[3];
+static bool sPartFractionUsed = FALSE;
 
 // Third person: the mouse orbits the camera around Mega Man, and his movement becomes relative to the camera.
 static s32 sOrbitYaw = 0;
@@ -185,6 +194,8 @@ extern u8 D_801BC380_197780[]; // Controller 1: u16 buttons, s8 stick x, s8 stic
 static bool sAiming = FALSE;
 static bool sFpAimHeld = FALSE; // first person aim button (zoom) held this frame
 static float sAimPitch = 0.0f;
+static bool sAimWasHeld = FALSE;
+static float sAimYawGlide = 0.0f; // Turns the view from where it was when the aim camera comes or goes.
 s32 gAimDistance = 230; // live (poke.py)
 #define AIM_DISTANCE gAimDistance
 // L2 outside combat: a closer, zoomed look over the shoulder.
@@ -294,6 +305,18 @@ typedef struct {
     s32 pos[3];
     s32 radius;
 } FocusPart;
+// The two lists of enemies number their types separately; this is for the big one.
+static bool actor_is_type(u8* actor, u8 type) {
+    return (u32)actor >= 0x801FFBE0 && (u32)actor < 0x801FFBE0 + 18 * 0x3C8 && actor[2] == type;
+}
+
+// The Servbot that jumps out of a destroyed tank takes over its slot. Shots go through it, so it has no parts, but the
+// player can still lock onto it by pressing the button at it.
+#define SERVBOT_TYPE 0x00
+// The rocket-shaped Reaverbot that spins its head: one sphere (radius 80) around all of it, with the eye well above the middle.
+#define ROCKET_TYPE 0x0E
+#define ROCKET_EYE_RAISE 64
+
 static s32 actor_focus_parts(u8* actor, FocusPart* parts, s32* largest) {
     u8 mask = *(volatile u8*)0x800AE492;
     s32 count = 0, i;
@@ -309,6 +332,9 @@ static s32 actor_focus_parts(u8* actor, FocusPart* parts, s32* largest) {
         }
         for (k = 0; k < 3; k++) {
             parts[count].pos[k] = capsule ? (s->pos[k] + s[1].pos[k]) / 2 : s->pos[k];
+        }
+        if (actor_is_type(actor, ROCKET_TYPE)) {
+            parts[count].pos[1] -= ROCKET_EYE_RAISE;
         }
         parts[count].radius = (s->flags & 0x1FF) * 4;
         if (parts[count].radius > parts[*largest].radius) {
@@ -557,6 +583,53 @@ static void build_view_at(Vec3i* pos, s32 yaw, s32 pitch, PsxMatrix* out) {
     offset.y = (s32)((u32)-pos->y << shift);
     offset.z = (s32)((u32)-pos->z << shift);
     func_80030AA0_BEA0(out, &offset, (Vec3i*)out->t);
+}
+
+// Rotates a point by a view, in units with 12 bits of fraction.
+static s64 rotated_axis(PsxMatrix* view, s32 axis, s32 x, s32 y, s32 z) {
+    return (s64)view->m[axis][0] * x + (s64)view->m[axis][1] * y + (s64)view->m[axis][2] * z;
+}
+
+float sinf(float x);
+float cosf(float x);
+
+// The view of func_80032FC0 with every fraction. All the matrices of the scene use the same rounded rotation, so the
+// translation is computed with that one too.
+static void build_exact_view(Vec3i* target, s32 distance, s32 yaw, s32 pitch, PsxMatrix* view) {
+    float yawAngle = ((float)yaw + sFineYaw) * (3.14159265f / 2048.0f), pitchAngle = ((float)pitch + sFinePitch) * (3.14159265f / 2048.0f);
+    float sinYaw = sinf(yawAngle), cosYaw = cosf(yawAngle), sinPitch = sinf(pitchAngle), cosPitch = cosf(pitchAngle);
+    float rows[3][3] = { { cosYaw, 0.0f, -sinYaw },
+                         { -sinPitch * sinYaw, cosPitch, -sinPitch * cosYaw },
+                         { sinYaw * cosPitch, sinPitch, cosYaw * cosPitch } };
+    s32 shift = D_80210B61_1EBF61, i, j;
+    for (i = 0; i < 3; i++) {
+        s64 moved;
+        for (j = 0; j < 3; j++) {
+            float value = rows[i][j] * 4096.0f;
+            view->m[i][j] = (s16)(value < 0.0f ? value - 0.5f : value + 0.5f);
+        }
+        moved = -rotated_axis(view, i, (target->x << 8) + (s32)(sFineX * 256.0f), target->y << 8, (target->z << 8) + (s32)(sFineZ * 256.0f));
+        if (i == 2) {
+            moved += (s64)((distance << 8) + (s32)(sFineDistance * 256.0f)) << 12;
+        }
+        moved = (moved << shift) >> 4;
+        view->t[i] = (s32)(moved >> 16);
+        sGameplayFraction[i] = (s32)moved & 0xFFFF;
+    }
+}
+
+// The fractions left out of the translation of a matrix made from the current view, NULL when they aren't known.
+s32* view_fraction(void) {
+    u32 i;
+    if (sPartFractionUsed) {
+        return sPartFraction;
+    }
+    for (i = 0; i < sizeof(PsxMatrix) / sizeof(u32); i++) {
+        if (((u32*)&D_801D4760_1AFB60)[i] != ((u32*)&sGameplayView)[i]) {
+            return NULL;
+        }
+    }
+    return sGameplayViewValid ? sGameplayFraction : NULL;
 }
 
 // Whether the gameplay camera is following Mega Man, even if the game has taken control of him (talking to someone).
@@ -1000,7 +1073,7 @@ static s32 camera_segment_limit(Vec3i* target, s32 sinYaw, s32 cosYaw, s32 sinPi
     if (!gDbgCamSeg || !segment_blocked(target->x, target->y, target->z, RAY_X(limit), RAY_Y(limit), RAY_Z(limit))) {
         return limit;
     }
-    for (i = 0; i < 9 && hi - lo > 4; i++) {
+    for (i = 0; i < 11 && hi - lo > 1; i++) {
         s32 mid = (lo + hi) / 2;
         if (segment_blocked(target->x, target->y, target->z, RAY_X(mid), RAY_Y(mid), RAY_Z(mid))) {
             hi = mid;
@@ -1120,6 +1193,21 @@ static void camera_avoid_walls(Vec3i* target, s32 yaw, s32 pitch, s32* distance)
                     continue;
                 }
             }
+            // The exact spot within the step, or the camera would jump by whole steps while it turns along a wall.
+            {
+                s32 lo = t - CAMERA_WALL_STEP;
+                while (t - lo > 1) {
+                    s32 mid = (lo + t) / 2;
+                    point[0] = (s16)(target->x - ((((mid * sinYaw) >> 12) * cosPitch) >> 12));
+                    point[1] = (s16)(target->y - ((mid * sinPitch) >> 12));
+                    point[2] = (s16)(target->z - ((((mid * cosYaw) >> 12) * cosPitch) >> 12));
+                    if (func_8003F780_1AB80(point, point, NULL, 0xFFFF) != 0) {
+                        t = mid;
+                    } else {
+                        lo = mid;
+                    }
+                }
+            }
             limit = t - CAMERA_WALL_MARGIN;
             break;
         }
@@ -1147,133 +1235,21 @@ static void camera_avoid_walls(Vec3i* target, s32 yaw, s32 pitch, s32* distance)
         sWallSafeDistance += ((float)limit - sWallSafeDistance) * CAMERA_WALL_EASE_OUT;
     }
     *distance = (s32)sWallSafeDistance;
-}
-
-// Keeps the first person eye away from walls so the near plane doesn't cut into them: probes forward, left and right
-// at the eye's height and moves the eye back from any solid point closer than FP_WALL_CLEARANCE.
-#define FP_WALL_CLEARANCE 24 // The near plane (8) reaches ~15 out at the corners: more than this only shoved the view around.
-#define FP_WALL_STEP 4
-// The walls Mega Man collides with are axis aligned planes that the segment tests above never report. The game finds
-// them per direction with func_8003F334 (position, the actor's box at +0x78, direction): the plane's coordinate, or
-// +-32767 when there is none. Directions: 0 = +z, 1 = +x, 2 = -z, 3 = -x.
-s32 func_8003F334_1A734(s16* pos, s16* box, s32 dir, s32 flags);
-#define FP_WALL_PLANE_MARGIN 24
-#define FP_WALL_PLANE_RANGE 300
-static float sPlaneCorrX = 0.0f, sPlaneCorrZ = 0.0f; // Applied correction, eased so the eye never snaps.
-#define FP_WALL_PLANE_EASE 0.3f
-// The direction a plane is reported under doesn't tell which side of it Mega Man is on, so every plane near the eye
-// keeps the eye on Mega Man's side of it (the eye sits behind the head and can end up past a wall at his side).
-// *crossed is set when the eye was on the far side, which must not be eased.
-static s32 plane_push(s32 eye, s32 player, s32 wall, bool* crossed) {
-    s32 side = player != wall ? player - wall : eye - wall;
-    s32 sgn = side < 0 ? -1 : 1;
-    s32 gap = (eye - wall) * sgn;
-    if (gap >= FP_WALL_PLANE_MARGIN || gap > FP_WALL_PLANE_RANGE) {
-        return eye;
-    }
-    if (gap < 0) {
-        *crossed = TRUE;
-    }
-    return wall + sgn * FP_WALL_PLANE_MARGIN;
-}
-
-static void fp_keep_off_wall_planes(s32* eyeX, s32* eyeZ) {
-    s32 wantX = *eyeX, wantZ = *eyeZ, dir;
-    bool crossed = FALSE;
-    u8* player = D_802049B0_1DFDB0;
-    s32 px = PLAYER_POS_X(player), pz = PLAYER_POS_Z(player);
-
-    for (dir = 0; dir < 4; dir++) {
-        s32 wall = func_8003F334_1A734((s16*)(player + 0x14), *(s16**)(player + 0x78), dir, 0);
-        if (wall == 32767 || wall == -32767) {
-            continue;
-        }
-        if (dir & 1) {
-            wantX = plane_push(wantX, px, wall, &crossed);
-        } else {
-            wantZ = plane_push(wantZ, pz, wall, &crossed);
-        }
-    }
-    if (crossed) {
-        // Never show the far side of a wall, even for the frames the ease would take.
-        sPlaneCorrX = (float)(wantX - *eyeX);
-        sPlaneCorrZ = (float)(wantZ - *eyeZ);
-    } else {
-        sPlaneCorrX += ((float)(wantX - *eyeX) - sPlaneCorrX) * FP_WALL_PLANE_EASE;
-        sPlaneCorrZ += ((float)(wantZ - *eyeZ) - sPlaneCorrZ) * FP_WALL_PLANE_EASE;
-    }
-    *eyeX += (s32)sPlaneCorrX;
-    *eyeZ += (s32)sPlaneCorrZ;
+    sFineDistance = sWallSafeDistance - (float)*distance;
 }
 
 static float sFpEyeX = 0.0f, sFpEyeZ = 0.0f; // Eased first person eye (mouse_camera_update).
+// The last first person view before leaving the scene, and where Mega Man was. The game walks him into the door as it fades, and
+// the view stays still instead of following him in.
+static struct {
+    Vec3i target, player;
+    s32 distance, yaw, pitch;
+    float fineYaw, finePitch, fineX, fineZ;
+} sStillView;
+#define STILL_VIEW_REACH 200 // Past this he is in the new scene.
+
 float gDbgFpEyeSmooth = 0.5f; // live (poke.py, float bits): how much of the gap the eye closes per frame, 0 = off
 #define FP_EYE_SNAP 96.0f
-static float sProbeCorrX = 0.0f, sProbeCorrZ = 0.0f;
-#define FP_WALL_PROBE_EASE 0.35f
-static void fp_keep_off_walls(s32* eyeX, s32 eyeY, s32 footY, s32* eyeZ, s32 yaw) {
-    // Probes all around the camera (8 directions) at four heights from the camera down to Mega Man's knees: some walls
-    // are only solid low down, where Mega Man collides with them, while their model reaches up past the camera.
-    s32 sinYaw = func_800324B4_D8B4(yaw), cosYaw = func_80032498_D898(yaw);
-    s16 point[4]; // The collision test reads 8 bytes per point.
-    s32 d, h, t, pushX = 0, pushZ = 0;
-
-    for (d = 0; d < 8; d++) {
-        // 45 degree steps: rotate (sin, cos) by d * 45 degrees. 2896 is cos(45 degrees) in 4.12.
-        s32 dx = sinYaw, dz = cosYaw, k;
-        for (k = 0; k < d; k++) {
-            s32 nx = ((dx + dz) * 2896) >> 12, nz = ((dz - dx) * 2896) >> 12;
-            dx = nx;
-            dz = nz;
-        }
-        // The closest wall over the four heights sets this direction's push.
-        s32 nearest = FP_WALL_CLEARANCE + FP_WALL_STEP;
-        for (h = 0; h < 4; h++) {
-            for (t = FP_WALL_STEP; t < nearest; t += FP_WALL_STEP) {
-                point[0] = (s16)(*eyeX + ((t * dx) >> 12));
-                point[1] = (s16)(eyeY + (footY - 20 - eyeY) * h / 3);
-                point[2] = (s16)(*eyeZ + ((t * dz) >> 12));
-                point[3] = 0;
-                if (func_8003F780_1AB80(point, point, NULL, 0xFFFF) != 0) {
-                    nearest = t;
-                    break;
-                }
-            }
-        }
-        if (nearest <= FP_WALL_CLEARANCE) {
-            s32 push = FP_WALL_CLEARANCE - nearest + FP_WALL_STEP;
-            pushX -= (push * dx) >> 12;
-            pushZ -= (push * dz) >> 12;
-        }
-    }
-    // Eased: the probes find walls in 4 unit steps, and along a diagonal wall the push flickered between them.
-    sProbeCorrX += ((float)pushX - sProbeCorrX) * FP_WALL_PROBE_EASE;
-    sProbeCorrZ += ((float)pushZ - sProbeCorrZ) * FP_WALL_PROBE_EASE;
-    *eyeX += (s32)sProbeCorrX;
-    *eyeZ += (s32)sProbeCorrZ;
-    fp_keep_off_wall_planes(eyeX, eyeZ);
-}
-
-// How far behind the head the first person camera can sit: FIRST_PERSON_BACK_OFFSET, shortened when a wall is right
-// behind Mega Man so the camera never ends up on the far side of it (same march as the third person wall avoidance).
-#define FP_BACK_MARGIN 16
-static s32 fp_back_offset(Vec3i* head, s32 yaw, s32 pitch) {
-    s32 sinYaw = func_800324B4_D8B4(yaw), cosYaw = func_80032498_D898(yaw);
-    s32 sinPitch = func_800324B4_D8B4(pitch), cosPitch = func_80032498_D898(pitch);
-    s16 point[4]; // The collision test reads 8 bytes per point.
-    s32 t;
-
-    for (t = 4; t <= FIRST_PERSON_BACK_OFFSET + FP_BACK_MARGIN; t += 4) {
-        point[0] = (s16)(head->x - ((((t * sinYaw) >> 12) * cosPitch) >> 12));
-        point[1] = (s16)(head->y - ((t * sinPitch) >> 12));
-        point[2] = (s16)(head->z - ((((t * cosYaw) >> 12) * cosPitch) >> 12));
-        point[3] = 0;
-        if (func_8003F780_1AB80(point, point, NULL, 0xFFFF) != 0) {
-            return t > FP_BACK_MARGIN ? t - FP_BACK_MARGIN : 0;
-        }
-    }
-    return FIRST_PERSON_BACK_OFFSET;
-}
 
 // Finds the point the crosshair is on: marches the camera's center ray through level collision (the same point test
 // the wall avoidance uses) and checks enemies near the ray, keeping the closest hit, or a far point if nothing is hit.
@@ -1383,6 +1359,10 @@ static u8* focus_pick_ray(u8* player, s32* part) {
                 continue;
             }
             count = actor_focus_parts(actor, parts, &largest);
+            if (count == 0 && actor_is_type(actor, SERVBOT_TYPE)) {
+                focus_point(actor, FOCUS_TARGET_HEIGHT, parts[0].pos);
+                count = 1;
+            }
             for (p = 0; p < count; p++) {
                 float ex = parts[p].pos[0] - sAimRayCam[0];
                 float ey = parts[p].pos[1] - sAimRayCam[1];
@@ -1464,7 +1444,7 @@ static void focus_handle_presses(u8* player, s32 cameraYaw) {
         s32 point[3];
         focus_point(tracked, FOCUS_TARGET_HEIGHT, point);
         hidden = focus_line_clear(player, point) || focus_camera_clear(point) ? 0 : hidden + 1;
-        untouchable = actor_hittable(tracked) ? 0 : untouchable + 1;
+        untouchable = actor_hittable(tracked) || actor_is_type(tracked, SERVBOT_TYPE) ? 0 : untouchable + 1; // a dying tank changes type below
         if ((tracked[0] & 2) == 0 || *(u16*)(tracked + 2) != trackedType || dx * dx + dz * dz > FOCUS_JUMP * FOCUS_JUMP ||
             untouchable > FOCUS_LOST_FRAMES) {
             sFocusTarget = NULL;
@@ -1727,6 +1707,7 @@ static void fp_frame_talk_partner(u8* player, s32 eyeX, s32 eyeY, s32 eyeZ, s32*
     horizontal = (s32)__builtin_sqrtf(dx * dx + dz * dz);
     if (horizontal < 16) {
         *yaw = ((s32)sTalkYaw) & 0xFFF;
+        sFineYaw = sTalkYaw - (float)(s32)sTalkYaw;
         return;
     }
     wantedYaw = func_80032664_DA64((s32)dx, (s32)dz);
@@ -1734,6 +1715,7 @@ static void fp_frame_talk_partner(u8* player, s32 eyeX, s32 eyeY, s32 eyeZ, s32*
     yawDiff = wrap_angle(wantedYaw - (s32)sTalkYaw);
     sTalkYaw += yawDiff * TALK_FRAME_EASE;
     *yaw = ((s32)sTalkYaw) & 0xFFF;
+    sFineYaw = sTalkYaw - (float)(s32)sTalkYaw;
     sFirstPersonPitch += (clamp_f32((float)wantedPitch, -FIRST_PERSON_PITCH_MAX, FIRST_PERSON_PITCH_MAX) - sFirstPersonPitch) *
                          TALK_FRAME_EASE;
 }
@@ -1755,6 +1737,77 @@ static void debug_warp_check(void) {
     }
 }
 
+// The angle above the center of the screen of something at that height, a fraction of half the screen.
+static s32 raise_angle(float raise) {
+    return sProjYScale > 0.0f ? func_80032664_DA64((s32)(raise * 4096.0f), (s32)(sProjYScale * 4096.0f)) : 0;
+}
+
+// Pressing and letting go of the aim button move the camera, and the same angles show another place from there. These two
+// turn it to the place that the crosshair (the center of the screen without one) was on.
+#define AIM_KEEP_PAST 150.0f // Never on something closer than this past Mega Man, which would turn the view too much.
+static void crosshair_place(bool armed, s32* point) {
+    float reach = (float)D_80162840_13DC40 + AIM_KEEP_PAST, t = 0.0f;
+    s32 i;
+
+    if (sFocusTarget != NULL) {
+        focus_point(sFocusTarget, FOCUS_TARGET_HEIGHT, point);
+        return;
+    }
+    if (!armed || !sAimRayValid) {
+        compute_aim_point(&D_80162830_13DC30, D_80162840_13DC40, D_80162844_13DC44, D_80162848_13DC48, 0);
+        sAimPointValid = FALSE;
+    }
+    for (i = 0; i < 3; i++) {
+        t += (sAimPoint[i] - sAimRayCam[i]) * sAimRayDir[i];
+    }
+    t = t < reach ? reach : t;
+    for (i = 0; i < 3; i++) {
+        point[i] = (s32)(sAimRayCam[i] + t * sAimRayDir[i]);
+    }
+}
+
+static void aim_start(u8* player, bool armed) {
+    float before = (float)sOrbitYaw + sAimYawGlide;
+    s32 point[3], dx, dz, i;
+
+    crosshair_place(armed, point);
+    for (i = 0; i < 4; i++) { // The shoulder that the camera looks over turns with it.
+        dx = point[0] - (PLAYER_POS_X(player) + ((AIM_SIDE * func_80032498_D898(sOrbitYaw)) >> 12));
+        dz = point[2] - (PLAYER_POS_Z(player) - ((AIM_SIDE * func_800324B4_D8B4(sOrbitYaw)) >> 12));
+        sOrbitYaw = func_80032664_DA64(dx, dz) & 0xFFF;
+    }
+    sAimYawGlide = (float)wrap_angle((s32)before - sOrbitYaw);
+    sAimPitch = clamp_f32((float)wrap_angle(func_80032664_DA64(point[1] - (PLAYER_POS_Y(player) - AIM_HEIGHT),
+                                                               func_80032424_D824(dx * dx + dz * dz))),
+                          -FIRST_PERSON_PITCH_MAX, FIRST_PERSON_PITCH_MAX);
+}
+
+// The target, distance and pitch are the ones of the camera behind Mega Man, where the crosshair is above the center.
+static void aim_stop(Vec3i* target, float distance, s32 pitch, bool armed) {
+    float before = (float)sOrbitYaw + sAimYawGlide;
+    s32 raise = armed ? raise_angle(gFreeAimRaise) : 0;
+    s32 point[3], dx, dz, across, i, wanted = D_80162848_13DC48;
+
+    crosshair_place(armed, point);
+    dx = point[0] - target->x;
+    dz = point[2] - target->z;
+    across = func_80032424_D824(dx * dx + dz * dz);
+    sOrbitYaw = func_80032664_DA64(dx, dz) & 0xFFF;
+    sAimYawGlide = (float)wrap_angle((s32)before - sOrbitYaw);
+    for (i = 0; i < 8; i++) { // The camera goes up and down with its pitch.
+        wanted = wrap_angle(func_80032664_DA64(point[1] - target->y + (s32)(distance * func_800324B4_D8B4(wanted) / 4096.0f),
+                                               across + (s32)(distance * func_80032498_D898(wanted) / 4096.0f))) + raise;
+    }
+    sThirdPersonPitchOffset = clamp_f32((float)(wanted - pitch), THIRD_PERSON_PITCH_OFFSET_MIN, THIRD_PERSON_PITCH_OFFSET_MAX);
+}
+
+static bool still_view_applies(u8* player) {
+    s32 dx = PLAYER_POS_X(player) - sStillView.player.x, dz = PLAYER_POS_Z(player) - sStillView.player.z;
+    const u8* game = (const u8*)0x801BC3E8; // 3/2 while playing, then 3/3 to 3/6 and 2/0 until the next scene is loaded.
+    return (game[0] == 2 || game[1] > 2) && sLastMode == MOUSE_CAMERA_FIRST_PERSON && player[0x8] == 1 && dx < STILL_VIEW_REACH &&
+           dx > -STILL_VIEW_REACH && dz < STILL_VIEW_REACH && dz > -STILL_VIEW_REACH;
+}
+
 // Called for the main gameplay camera only. Can rewrite the parameters passed to the camera builder.
 static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pitch) {
     GameCamera* cam = &D_80204348_1DF748;
@@ -1768,6 +1821,7 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
     float pitchChange;
     s32 wheel;
 
+    sFineYaw = sFinePitch = sFineX = sFineZ = sFineDistance = 0.0f;
     sFirstPersonActive = FALSE;
     sFreeCameraActive = FALSE;
     sAiming = FALSE;
@@ -1869,6 +1923,10 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
             }
         }
 
+        if (still_view_applies(player)) {
+            yawChange = pitchChange = 0.0f;
+        }
+
         // Mega Man uses tank controls, so turning him turns the camera as well.
         PLAYER_YAW(player) = (PLAYER_YAW(player) + take_yaw_change(yawChange)) & 0xFFF;
         // Stay locked behind Mega Man instead of the game's lazy follow so the mouse feels direct. The game's own
@@ -1877,25 +1935,20 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
         *yaw = cam->yaw + cam->yawOffset;
 
         sFirstPersonPitch = clamp_f32(sFirstPersonPitch + pitchChange, -FIRST_PERSON_PITCH_MAX, FIRST_PERSON_PITCH_MAX);
+        sFineYaw = sYawRemainder;
         fp_frame_talk_partner(player, eyeX, eyeY, eyeZ, yaw);
         target->x = eyeX;
         target->y = eyeY;
         target->z = eyeZ;
         // A positive distance puts the camera behind the target, looking the same way.
         *pitch = (s32)sFirstPersonPitch;
-        *distance = fp_back_offset(target, *yaw, *pitch);
-        {
-            // Keep the camera itself (behind the head) clear of walls, moving the whole view sideways if needed.
-            s32 camX = target->x - ((*distance * func_800324B4_D8B4(*yaw)) >> 12);
-            s32 camZ = target->z - ((*distance * func_80032498_D898(*yaw)) >> 12);
-            s32 movedX = camX, movedZ = camZ;
-            fp_keep_off_walls(&movedX, eyeY, PLAYER_POS_Y(player), &movedZ, *yaw);
-            target->x += movedX - camX;
-            target->z += movedZ - camZ;
-        }
+        sFinePitch = sFirstPersonPitch - (float)*pitch;
+        *distance = FIRST_PERSON_BACK_OFFSET;
         // Against a diagonal wall Mega Man slides in small zigzags (his collision walls are axis aligned planes), and
         // the eye followed every step. Its horizontal position eases after the head, snapping on big jumps.
-        if (sLastMode != MOUSE_CAMERA_FIRST_PERSON || gDbgFpEyeSmooth <= 0.0f ||
+        if (still_view_applies(player)) {
+            // Restored below.
+        } else if (sLastMode != MOUSE_CAMERA_FIRST_PERSON || gDbgFpEyeSmooth <= 0.0f ||
             (float)target->x - sFpEyeX > FP_EYE_SNAP || sFpEyeX - (float)target->x > FP_EYE_SNAP ||
             (float)target->z - sFpEyeZ > FP_EYE_SNAP || sFpEyeZ - (float)target->z > FP_EYE_SNAP) {
             sFpEyeX = (float)target->x;
@@ -1906,38 +1959,77 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
         }
         target->x = (s32)sFpEyeX;
         target->z = (s32)sFpEyeZ;
+        sFineX = sFpEyeX - (float)target->x;
+        sFineZ = sFpEyeZ - (float)target->z;
+        if (still_view_applies(player)) {
+            *target = sStillView.target;
+            *distance = sStillView.distance;
+            *yaw = sStillView.yaw;
+            *pitch = sStillView.pitch;
+            sFineYaw = sStillView.fineYaw;
+            sFinePitch = sStillView.finePitch;
+            sFineX = sStillView.fineX;
+            sFineZ = sStillView.fineZ;
+        } else {
+            sStillView.target = *target;
+            sStillView.player.x = PLAYER_POS_X(player);
+            sStillView.player.y = PLAYER_POS_Y(player);
+            sStillView.player.z = PLAYER_POS_Z(player);
+            sStillView.distance = *distance;
+            sStillView.yaw = *yaw;
+            sStillView.pitch = *pitch;
+            sStillView.fineYaw = sFineYaw;
+            sStillView.finePitch = sFinePitch;
+            sStillView.fineX = sFineX;
+            sStillView.fineZ = sFineZ;
+        }
         sFirstPersonActive = TRUE;
         compute_aim_point(target, *distance, *yaw, *pitch, 0);
         aim_player_shots(TRUE, *pitch);
 
         {
             Vec3i eyePos;
+            s32 axis;
             float back = FP_AIM_VIEWMODEL_BACK * fpBlend;
             eyePos.x = eyeX - (s32)(back * func_800324B4_D8B4(cam->yaw) / 4096.0f);
             eyePos.y = eyeY;
             eyePos.z = eyeZ - (s32)(back * func_80032498_D898(cam->yaw) / 4096.0f);
             build_view_at(&eyePos, cam->yaw, (s32)(FP_AIM_VIEWMODEL_PITCH * fpBlend), &sViewmodelView);
+            for (axis = 0; axis < 3; axis++) {
+                s64 moved = -rotated_axis(&sViewmodelView, axis, eyePos.x, eyePos.y, eyePos.z) << D_80210B61_1EBF61;
+                sViewmodelView.t[axis] = (s32)(moved >> 12);
+                sViewmodelFraction[axis] = ((s32)moved & 0xFFF) << 4;
+            }
         }
     } else {
         // Start orbiting from behind Mega Man when entering third person.
         if (sLastMode != MOUSE_CAMERA_THIRD_PERSON) {
             sOrbitYaw = (PLAYER_YAW(player) + 0x800) & 0xFFF;
             sAimPitch = 0.0f;
+            sAimYawGlide = 0.0f;
+            sAimWasHeld = recomp_get_mouse_camera_aim() != 0 || gDbgForceAim;
         }
         sFreeCameraActive = TRUE;
         {
             bool aimHeld = recomp_get_mouse_camera_aim() != 0 || gDbgForceAim;
             Vec3i orbitTarget;
             Vec3i aimTarget;
-            s32 orbitPitch, orbitDistance, aimDistance;
-            s32 sinYaw, cosYaw, squeezeTilt;
-            float blend;
+            s32 orbitDistance, aimDistance;
+            s32 sinYaw, cosYaw;
+            float orbitPitch, blend;
 
             // L2 works everywhere: with the buster out it aims, elsewhere (towns, where Mega Man can't shoot) it's a
             // look mode that zooms in over the shoulder to take in the scenery, with slower, smoother turning.
             // Mega Man faces where the camera looks in both (mouse_camera_player_input).
             sAiming = aimHeld;
             focus_handle_presses(player, sOrbitYaw);
+            if (aimHeld && !sAimWasHeld) {
+                aim_start(player, armed);
+            } else if (!aimHeld && sAimWasHeld) {
+                aim_stop(target, (float)*distance * sZoom, *pitch, armed);
+            }
+            sAimWasHeld = aimHeld;
+            sAimYawGlide *= 1.0f - AIM_BLEND_SPEED;
             if (sFocusTarget != NULL && !aimHeld) {
                 // Turn the camera to look past Mega Man at the target.
                 s32 toTarget = focus_flick(player, yawChange, pitchChange);
@@ -2010,9 +2102,9 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
             }
 
             // Orbit camera, with the sprint tuck and footstep bob.
-            orbitPitch = clamp_s32(*pitch + (s32)sThirdPersonPitchOffset, THIRD_PERSON_PITCH_MIN, THIRD_PERSON_PITCH_MAX);
-            squeezeTilt = (s32)(sSqueeze * (float)clamp_s32(CAMERA_SQUEEZE_PITCH - orbitPitch, 0, gSqueezeTilt));
-            orbitPitch += squeezeTilt;
+            // With the buster out the squeeze doesn't tilt it: the crosshair, and the shots, would go to the floor.
+            orbitPitch = clamp_f32((float)*pitch + sThirdPersonPitchOffset, THIRD_PERSON_PITCH_MIN, THIRD_PERSON_PITCH_MAX);
+            orbitPitch += sSqueeze * clamp_f32((float)CAMERA_SQUEEZE_PITCH - orbitPitch, 0.0f, armed ? 0.0f : (float)gSqueezeTilt);
             orbitTarget.y += (s32)(sSqueeze * CAMERA_SQUEEZE_LOWER);
             orbitDistance = (s32)(*distance * sZoom * (1.0f - SPRINT_CLOSER * gSprintAmount));
             if (gSprintAmount > 0.0f) {
@@ -2035,29 +2127,31 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
             target->y = orbitTarget.y + (s32)((aimTarget.y - orbitTarget.y) * blend);
             target->z = orbitTarget.z + (s32)((aimTarget.z - orbitTarget.z) * blend);
             *distance = orbitDistance + (s32)((aimDistance - orbitDistance) * blend);
-            *pitch = orbitPitch + (s32)(((s32)sAimPitch - orbitPitch) * blend);
+            orbitPitch += (sAimPitch - orbitPitch) * blend;
+            *pitch = (s32)orbitPitch;
+            sFinePitch = orbitPitch - (float)*pitch;
+            sFineYaw = (float)sOrbitYaw + sYawRemainder + sAimYawGlide;
             // Narrower view while L2 is held: a little when aiming, a real zoom in look mode.
             sAimFovZoom = 1.0f + blend * (armed ? AIM_FOV_ZOOM : LOOK_FOV_ZOOM);
             sAimFovZoom *= 1.0f - gSqueezeFov * sSqueeze * (1.0f - blend);
             // Free aim crosshair, gliding to the center as the aim camera comes in.
             if (sFocusTarget == NULL) {
-                // Raised by the squeeze tilt, so shots keep going where they would without it.
-                sCrosshairRaise = gFreeAimRaise + sProjYScale * (float)func_800324B4_D8B4(squeezeTilt) /
-                                                      (float)func_80032498_D898(squeezeTilt);
-                sCrosshairRaise = clamp_f32(sCrosshairRaise, 0.0f, 0.9f) * (1.0f - blend);
+                sCrosshairRaise = gFreeAimRaise * (1.0f - blend);
             }
         }
 
-        cam->yaw = sOrbitYaw;
-        *yaw = sOrbitYaw + cam->yawOffset;
+        {
+            s32 whole = (s32)sFineYaw;
+            sFineYaw -= (float)whole;
+            cam->yaw = whole & 0xFFF;
+        }
+        *yaw = cam->yaw + cam->yawOffset;
         camera_avoid_walls(target, *yaw, *pitch, distance);
         camera_update_near(target, *yaw, *pitch, *distance);
         sCameraInHead = *distance < CAMERA_HEAD_HIDE_DISTANCE;
         // Locked on without aiming, shots keep rising or dropping toward the target (aim_player_shots).
         if (armed && (sAiming || sFocusTarget == NULL)) {
-            s32 raise = sProjYScale > 0.0f ? func_80032664_DA64((s32)(sCrosshairRaise * 4096.0f),
-                                                                (s32)(sProjYScale * 4096.0f)) : 0;
-            compute_aim_point(target, *distance, *yaw, *pitch, raise);
+            compute_aim_point(target, *distance, *yaw, *pitch, raise_angle(sCrosshairRaise));
         }
         // After compute_aim_point: new shots need this frame's crosshair point to take its heading and slope.
         aim_player_shots(armed && (sAiming || sFocusTarget == NULL), *pitch);
@@ -2152,6 +2246,13 @@ static void npc_mark_talked(u8* entry) {
     sTalkedNext = (sTalkedNext + 1) % TALKED_MAX;
 }
 
+// What Mega Man just interacted with has no prompt until he steps away from it.
+#define PROMPT_DONE_RADIUS 300
+static u8* sPromptDone = NULL;
+static u16 sPromptDoneArea = 0;
+static bool sPromptsBlocked = FALSE;
+#define PROMPT_AREA (*(u16*)&D_801BC380_197780[0xB8]) // Scene and area.
+
 static volatile s32 sPromptDrawsSinceUpdate = 0; // Draws since the last prompt update; the update stops while paused.
 static Prompt sPrompts[2][PROMPT_MAX];
 static volatile s32 sPromptCount[2];
@@ -2163,6 +2264,8 @@ static s16* prompt_target_pos(u8* target, PromptKind kind) {
     }
     return (s16*)(target + 0x14);
 }
+
+static bool dialog_box_active(void);
 
 static void interact_prompt_update(void) {
     u8* player = D_802049B0_1DFDB0;
@@ -2179,17 +2282,27 @@ static void interact_prompt_update(void) {
     s32 count = 0;
     u32 l, i;
 
-    // A real interaction leaves its target in player+0x184 (the search clears it whenever the button isn't held).
-    if (savedTarget >= sPromptLists[0].base && savedTarget < sPromptLists[0].base + sPromptLists[0].size * sPromptLists[0].count) {
-        npc_mark_talked((u8*)savedTarget);
+    if (PROMPT_AREA != sPromptDoneArea) {
+        sPromptDone = NULL;
     }
 
-    if ((PLAYER_FLAGS(player) & PLAYER_ACTIVE(player) & 1) == 0 || (PLAYER_INPUT_FLAGS(player) & 0x60) != 0) {
+    if ((PLAYER_FLAGS(player) & PLAYER_ACTIVE(player) & 1) == 0 || (PLAYER_INPUT_FLAGS(player) & 0x60) != 0 ||
+        player[0x8] == 3 || (player[0x8] == 1 && player[0x9] == 0x10) || dialog_box_active()) {
+        // The game already cleared player+0x184 here: what the button would pick in the last free frame is what it picked.
+        if (!sPromptsBlocked && sPendingTarget != NULL) {
+            sPromptDone = sPendingTarget;
+            sPromptDoneArea = PROMPT_AREA;
+            if (sPendingIsNpc) {
+                npc_mark_talked(sPendingTarget);
+            }
+        }
+        sPromptsBlocked = TRUE;
         sPromptCount[write] = 0;
         sPromptRead = write;
         return;
     }
 
+    sPromptsBlocked = FALSE;
     *held |= *(u16*)(player + 0x136);
     if (func_8006C6D8_47AD8(player) != 0) {
         activeTarget = *(u8**)(player + 0x184);
@@ -2227,6 +2340,12 @@ static void interact_prompt_update(void) {
             pos = prompt_target_pos(entry, list->kind);
             dx = pos[0] - PLAYER_POS_X(player);
             dz = pos[2] - PLAYER_POS_Z(player);
+            if (entry == sPromptDone) {
+                if (dx * dx + dz * dz < PROMPT_DONE_RADIUS * PROMPT_DONE_RADIUS) {
+                    continue;
+                }
+                sPromptDone = NULL;
+            }
             if (entry != activeTarget && dx * dx + dz * dz > PROMPT_RADIUS * PROMPT_RADIUS) {
                 continue;
             }
@@ -3044,6 +3163,12 @@ RECOMP_PATCH void func_80032FC0_E3C0(Vec3i* target, s32 distance, s32 yaw, s32 p
     offset.z = (s32)((u32)-target->z << shift) +
                ((((scaledDistance * func_80032498_D898(yaw)) >> 12) * func_80032498_D898(pitch)) >> 12);
     func_80030AA0_BEA0(view, &offset, (Vec3i*)view->t);
+    sGameplayFraction[0] = sGameplayFraction[1] = sGameplayFraction[2] = 0;
+    sFineAngles = -1;
+    if (target == &localTarget && sMouseCameraFrames > 0) {
+        build_exact_view(target, distance, yaw, pitch, view);
+        sFineAngles = PACK_ANGLES(D_80204400_1DF800);
+    }
     memcpy(&D_801D4760_1AFB60, view, sizeof(PsxMatrix));
     if (target == &localTarget) {
         memcpy(&sGameplayView, view, sizeof(PsxMatrix));
@@ -3214,7 +3339,7 @@ static void draw_megaman_part(u8* player, PsxMatrix* view, s32 bone, s32 part, u
     SVec3* boneVec = &PLAYER_BONE_POSITIONS(player)[bone];
     PsxMatrix turnedMtx;
     SVec3 turnedVec;
-    Vec3i bonePos;
+    s32 axis;
 
     // Aim legs: the lower body turned around the pelvis by sLegTwist about the vertical axis (drawing only).
     if (bone >= AIM_LEGS_PELVIS_BONE && bone <= 14 && sLegTwist != 0.0f && view != &sViewmodelView) {
@@ -3275,13 +3400,17 @@ static void draw_megaman_part(u8* player, PsxMatrix* view, s32 bone, s32 part, u
     }
 
     func_800306F0_BAF0(view, boneMtx, partMtx);
-    func_800308E8_BCE8(view, boneVec, &bonePos);
-    partMtx->t[0] = view->t[0] + bonePos.x;
-    partMtx->t[1] = view->t[1] + bonePos.y;
-    partMtx->t[2] = view->t[2] + bonePos.z;
+    for (axis = 0; axis < 3; axis++) {
+        s32 moved = (s32)rotated_axis(view, axis, boneVec->x, boneVec->y, boneVec->z);
+        partMtx->t[axis] = view->t[axis] + (moved >> 12);
+        sPartFraction[axis] = ((moved & 0xFFF) << 4) + (view == &sViewmodelView ? sViewmodelFraction : sGameplayFraction)[axis];
+    }
+    sPartFractionUsed = TRUE;
     sMegaManPartTag = tag;
     func_80084870_5FC70(0, 6, part, partMtx, D_80210B62_1EBF62);
 }
+
+static bool sOnLedge = FALSE;
 
 // draw_megaman
 RECOMP_PATCH void func_80039FE0_153E0(u8* player) {
@@ -3297,6 +3426,12 @@ RECOMP_PATCH void func_80039FE0_153E0(u8* player) {
     u32 fpParts = FIRST_PERSON_PART_MASK | (PLAYER_COMBAT_STATE(player) == 0 ? 1 << FIRST_PERSON_PUNCH_PAD : 0);
     // A wall pulled the third person camera into Mega Man's head: hide the head instead of filling the view with hair.
     bool hideHead = !firstPerson && sFreeCameraActive && sMouseCameraFrames > 0 && sCameraInHead;
+
+    // Hanging from a ledge, and in the hop that ends the climb, his arms go past the view, which showed loose pieces of them.
+    sOnLedge = player[0x8] == 1 && (player[0x9] == 0xD || (sOnLedge && (player[0x9] == 7 || player[0x9] == 8)));
+    if (sOnLedge) {
+        fpParts = 0;
+    }
 
     if (PLAYER_COMBAT_STATE(player) == 0) {
         variant = 0;
@@ -3325,12 +3460,14 @@ RECOMP_PATCH void func_80039FE0_153E0(u8* player) {
     }
 
     if (firstPerson || hideHead) {
+        sPartFractionUsed = FALSE;
         return;
     }
 
     // The helmet and face are both placed by the head bone, and the face reuses the helmet's matrix.
     draw_megaman_part(player, view, MEGAMAN_HEAD_BONE, MEGAMAN_HELMET_PART, MEGAMAN_PART_GFX_TAG(MEGAMAN_HELMET_PART));
     func_8008498C_5FD8C(0, 6, PLAYER_FACE(player), PLAYER_MOUTH(player), &D_80210990_1EBD90[0]);
+    sPartFractionUsed = FALSE;
 }
 
 void guMtxF2L(float mf[4][4], Mtx* m);
@@ -3366,8 +3503,8 @@ static float sFogGameNear = 0.0f, sFogNear = 0.0f, sFogFar = 0.0f;
 // The fog alpha the RSP gives a vertex is mul * z/w + offset, and z/w = A - B / distance with A = (f + n) / (f - n) and
 // B = 2fn / (f - n). Rebuilding mul and offset for another near plane n1 keeps the alpha the same at every distance:
 // mul1 = mul0 * B0 / B1, offset1 = offset0 + mul0 * A0 - mul1 * A1. Done in floats (gSPFogPosition's integer positions
-// lose the band entirely with a close near plane). mul is 16 bits: past that the band is kept starting at the same
-// distance and just ends further away, so the fog is never closer than the game's.
+// lose the band entirely with a close near plane), and in 1/16 for gEXSetFogFactor: the 16 bits of gSPFogFactor changed the
+// band every time the camera got close to a wall.
 static void fog_factor_for_near(s32 start, s32 end, float n0, float n1, float f, s32* mul, s32* off) {
     float mul0 = 128000.0f / (float)(end - start);
     float off0 = (float)(500 - start) * 256.0f / (float)(end - start);
@@ -3375,24 +3512,14 @@ static void fog_factor_for_near(s32 start, s32 end, float n0, float n1, float f,
     float a1 = (f + n1) / (f - n1), b1 = 2.0f * f * n1 / (f - n1);
     float m = mul0 * b0 / b1;
     float o = off0 + mul0 * a0 - m * a1;
-    if (m > 32767.0f) {
-        float zStart = -o / m; // z/w where the fog starts (alpha 0)
-        m = 32767.0f;
-        o = -m * zStart;
-    }
-    if (o < -32768.0f) {
-        o = -32768.0f;
-    } else if (o > 32767.0f) {
-        o = 32767.0f;
-    }
-    *mul = (s32)m;
-    *off = (s32)o;
+    *mul = (s32)(m * 16.0f);
+    *off = (s32)(o * 16.0f);
 }
 
 // The near plane the first person haze (996..1006) was tuned with.
 #define FIRST_PERSON_FOG_REF_NEAR 20.0f
 
-// Fog multiplier and offset (gSPFogFactor) for the game's fog band start..end, matching the game's fog distances with
+// Fog multiplier and offset (gEXSetFogFactor) for the game's fog band start..end, matching the game's fog distances with
 // the near plane in use. Returns FALSE to keep the game's own gSPFogPosition.
 bool mouse_camera_fog_factor(s32 start, s32 end, s32* mul, s32* off) {
     if (sFogNear <= 0.0f || sFogGameNear <= 0.0f || sFogFar <= sFogGameNear || sFogNear >= sFogFar) {
@@ -3458,14 +3585,20 @@ bool mouse_camera_adjust_projection(Mtx* projection, u16* perspNorm) {
     float halfFov;
     float xScale;
     s32 r, c;
+    bool leaving;
 
     sCrosshairVisible = FALSE;
     sFogNear = 0.0f; // No fog remap unless the projection is replaced below.
     if (sMouseCameraFrames <= 0) {
         return FALSE;
     }
-    sMouseCameraFrames--;
-    sCrosshairVisible = (sFirstPersonActive || sAiming || (sFreeCameraActive && sFocusTarget == NULL)) &&
+    // While a door fades the scene out (0x801BC3E8 at 1 or 2) the camera stops updating but its last view is still drawn: with the
+    // game's own projection the view zoomed in and its far near plane cut the door open.
+    leaving = *(volatile u8*)0x801BC3E8 == 1 || *(volatile u8*)0x801BC3E8 == 2;
+    if (!leaving) {
+        sMouseCameraFrames--;
+    }
+    sCrosshairVisible = !leaving && (sFirstPersonActive || sAiming || (sFreeCameraActive && sFocusTarget == NULL)) &&
                         PLAYER_COMBAT_STATE(D_802049B0_1DFDB0) != 0;
 
     mtx_l2f(projection, mf);
@@ -3650,6 +3783,7 @@ static void interact_prompt_draw(void) {
     bool stateSet = FALSE;
     s32 p;
     s32 focus = -1;
+    s32* fraction = view_fraction();
     float focusOffset = 0.35f; // Only prompts within this much of the screen center (x / depth) can be focused.
 
     // The game logic (and the prompt update) stops while paused: hide the prompts instead of drawing stale ones.
@@ -3719,9 +3853,9 @@ static void interact_prompt_draw(void) {
                 mf[i][j] = (i == j) ? 1.0f : 0.0f;
             }
         }
-        mf[3][0] = cx;
-        mf[3][1] = cy;
-        mf[3][2] = cz;
+        mf[3][0] = cx + (fraction != NULL ? (float)fraction[0] / 65536.0f : 0.0f);
+        mf[3][1] = cy + (fraction != NULL ? (float)fraction[1] / 65536.0f : 0.0f);
+        mf[3][2] = cz + (fraction != NULL ? (float)fraction[2] / 65536.0f : 0.0f);
         guMtxF2L(mf, m);
 
         if (!stateSet) {
@@ -3885,24 +4019,25 @@ static void sprint_vignette_draw(void) {
 // Stretched to widescreen and seen through a different field of view, the sky slid against the world (nearly twice
 // as fast), which looked like it moved the wrong way. The yaw the sky update reads (func_80037F78, us.rev1.toml hook)
 // is replaced by an unwrapped yaw scaled so the sky moves as many screen pixels as the world does.
-static s32 sSkyLastYaw = -1;
+static float sSkyLastYaw = -1.0f;
+static float sSkyYawRest = 0.0f, sSkyPitchRest = 0.0f; // What the whole angles that the sky update gets leave out.
 static float sSkyAcc = 0.0f; // Screen distance the camera has turned, accumulated (per frame, not per layer).
 // Pokeable (poke.py takes the float's bits) so the calibration can be tuned against measurements with the game running.
 float gSkyCalibrationH = 1.0f;
 float gSkyCalibrationV = 1.0f;
 float gSkyZoomDamp = 1.0f; // Slows the sky while the view is zoomed in (aiming): its picture doesn't grow with the zoom.
-float gSkyLead = 0.15f; // Fraction of the last frame's turn the sky is drawn ahead by.
+s32 gSkyZoomRects = 1;       // live: 0 = sky_zoom_rect off
+float gSkyZoomForce = 0.0f; // Debug: zoom the sky as if the view were zoomed by this much.
 s32 gSkyAspectFix = 1; // live: 1 = account for the window's aspect ratio (see sky_scale_yaw)
-#define SKY_GAME_FRAME (*(volatile u32*)0x8016281C)
-static u32 sSkyFrame = 0;
-static float sSkyFrameStep = 0.0f;
 
 s32 sky_scale_yaw(s32 yaw, s32 rate) {
-    float mf[4][4], proj, world, sky;
+    float mf[4][4], proj, world, sky, exactYaw;
     yaw &= 0xFFF;
+    exactYaw = (float)yaw + (sFineAngles == PACK_ANGLES(D_80204400_1DF800) ? sFineYaw : 0.0f);
+    sSkyYawRest = 0.0f;
     mtx_l2f(&D_801AF370_18A770, mf);
     if (rate <= 0 || mf[2][3] == 0.0f || mf[0][0] <= 0.0f) {
-        sSkyLastYaw = yaw;
+        sSkyLastYaw = exactYaw;
         return yaw;
     }
     proj = mf[0][0] / mf[2][3];
@@ -3913,24 +4048,18 @@ s32 sky_scale_yaw(s32 yaw, s32 rate) {
     if (gSkyAspectFix) {
         world *= (4.0f / 3.0f) / recomp_get_target_aspect_ratio(4.0f / 3.0f);
     }
-    if (sSkyFrame != SKY_GAME_FRAME) {
-        sSkyFrame = SKY_GAME_FRAME;
-        sSkyFrameStep = 0.0f;
-    }
-    if (sSkyLastYaw < 0) {
-        sSkyAcc = (float)yaw * world;
+    if (sSkyLastYaw < -0.99f) {
+        sSkyAcc = exactYaw * world;
     } else {
         // Accumulated, so a zoom (the projection changing while the camera doesn't turn) doesn't slide the sky.
-        float step = (float)(((yaw - sSkyLastYaw + 0x800) & 0xFFF) - 0x800) * world;
-        sSkyAcc += step;
-        sSkyFrameStep += step; // Every layer calls this in the same frame, only the first one sees the turn.
+        float step = exactYaw - sSkyLastYaw;
+        step += step < -2048.0f ? 4096.0f : (step > 2048.0f ? -4096.0f : 0.0f);
+        sSkyAcc += step * world;
     }
-    sSkyLastYaw = yaw;
-    sky = (float)rate / 128.0f;
-    // Sky rectangles can't be interpolated by RT64 like the world, so the sky holds one position for the whole game
-    // frame while the world glides through it. Showing it part of the way toward the next frame (this frame's turn
-    // repeated) halves how far it trails the world on screen.
-    return ((s32)((sSkyAcc + gSkyLead * sSkyFrameStep) / sky)) & 0xFFF;
+    sSkyLastYaw = exactYaw;
+    sky = sSkyAcc / ((float)rate / 128.0f);
+    sSkyYawRest = sky - (float)(s32)sky;
+    return (s32)sky & 0xFFF;
 }
 
 // The same for looking up and down. The sky update turns the camera pitch (signed, 4096 per turn) into a vertical
@@ -3938,8 +4067,12 @@ s32 sky_scale_yaw(s32 yaw, s32 rate) {
 // has to move exactly as far as the world does, so the pitch is scaled by the vertical size of the projection in use.
 #define SKY_PITCH_ORIGINAL_PX 0.5769f
 s32 sky_scale_pitch(s32 pitch) {
-    float mf[4][4], proj, world;
-    s32 signedPitch = (pitch & 0xFFF) >= 0x800 ? (pitch & 0xFFF) - 0x1000 : (pitch & 0xFFF);
+    float mf[4][4], proj, world, scaled;
+    float signedPitch = (float)((pitch & 0xFFF) >= 0x800 ? (pitch & 0xFFF) - 0x1000 : (pitch & 0xFFF));
+    if (sFineAngles == PACK_ANGLES(D_80204400_1DF800)) {
+        signedPitch -= sFinePitch; // The sky's pitch has the opposite sign.
+    }
+    sSkyPitchRest = 0.0f;
     mtx_l2f(&D_801AF370_18A770, mf);
     if (mf[2][3] == 0.0f || mf[1][1] >= 0.0f) {
         return pitch;
@@ -3948,7 +4081,89 @@ s32 sky_scale_pitch(s32 pitch) {
     // Divided by the zoom like the horizontal one: sky_zoom_rect scales the tiles' positions by it afterwards.
     world = 120.0f * proj * gSkyCalibrationV * (6.2831853f / 4096.0f) / (1.0f + gSkyZoomDamp * (sAimFovZoom - 1.0f));
     // Kept inside the range the sky update reads as a plain signed angle (it wraps at 0x800).
-    return clamp_s32((s32)(signedPitch * world / SKY_PITCH_ORIGINAL_PX), -0x7FF, 0x7FF);
+    scaled = clamp_f32(signedPitch * world / SKY_PITCH_ORIGINAL_PX, -2047.0f, 2047.0f);
+    sSkyPitchRest = scaled - (float)(s32)scaled;
+    return (s32)scaled;
+}
+
+// Smooth sky. A layer moves in whole pixels of a 320 wide screen, once per game frame, and RT64 doesn't interpolate rectangles
+// like the world, so while the camera turned the sky trembled. The tiles are laid from the lowest of the last two positions,
+// and RT64 moves them from one to the other in the frames that it draws in between.
+typedef struct {
+    u8* batch; // The primitive that draws the tiles.
+    float previous[2], current[2]; // Where the tiles go in the last frame and in this one, in pixels.
+} SkyMotion;
+#define SKY_LAYERS 11
+#define SKY_LAYERS_ADDRESS 0x80204430
+#define SKY_LAYER_SIZE 0x38
+#define SKY_MOVE_MAX(axis) ((axis) == 0 ? 31 << 16 : 16 << 16) // As much as the extra tiles cover (us.rev1.toml).
+#define SKY_JUMP (96 << 16)
+extern bool skip_all_interpolation;
+static SkyMotion sSkyMotion[SKY_LAYERS];
+static bool sSkyMoving = FALSE;
+
+static SkyMotion* sky_layer_motion(u8* layer) {
+    return &sSkyMotion[((u32)layer - SKY_LAYERS_ADDRESS) / SKY_LAYER_SIZE];
+}
+
+// Hook in us.rev1.toml, after the scroll of each layer is updated: +4 and +8 are its x and y and +0x10 and +0x14 the ones of the
+// previous frame (16.16), +0xC and +0xE where the tiles start, and +0x24 and +0x26 the size of the layer in tiles of 32 pixels.
+void sky_layer_scroll(u8* layer) {
+    SkyMotion* motion = sky_layer_motion(layer);
+    s32 axis;
+    motion->batch = NULL;
+    if ((layer[0] & 1) && layer[1] == 0) { // Follows the camera.
+        *(s32*)(layer + 4) += (s32)(sSkyYawRest * (float)*(s16*)(layer + 0x24) * 512.0f);
+        *(s32*)(layer + 8) -= (s32)(sSkyPitchRest * SKY_PITCH_ORIGINAL_PX * 65536.0f);
+    }
+    for (axis = 0; axis < 2; axis++) {
+        s32 now = *(s32*)(layer + 4 + axis * 4), length = *(s16*)(layer + 0x24 + axis * 2) << 21;
+        s32 moved = (layer[0] & 1) ? now - *(s32*)(layer + 0x10 + axis * 4) : 0;
+        s32 start;
+        if (length <= 0) {
+            motion->previous[axis] = motion->current[axis] = 0.0f;
+            continue;
+        }
+        moved += moved > length / 2 ? -length : (moved < -length / 2 ? length : 0);
+        if (skip_all_interpolation || moved > SKY_JUMP || moved < -SKY_JUMP) {
+            moved = 0;
+        }
+        moved = clamp_s32(moved, -SKY_MOVE_MAX(axis), SKY_MOVE_MAX(axis));
+        start = (moved > 0 ? now - moved : now) >> 16;
+        motion->previous[axis] = (float)((start << 16) - (now - moved)) / 65536.0f;
+        motion->current[axis] = (float)((start << 16) - now) / 65536.0f;
+        length >>= 16;
+        *(s16*)(layer + 0xC + axis * 2) = (s16)(start < 0 ? start + length : (start >= length ? start - length : start));
+    }
+}
+
+void sky_layer_batch(u8* layer, u8* batch) {
+    sky_layer_motion(layer)->batch = batch;
+}
+
+// Hooks around the draw of a batch of rectangles, which are scaled by sky_zoom_rect.
+void sky_motion_begin(u8* batch) {
+    float zoom = gSkyZoomForce > 1.0f ? gSkyZoomForce : (sAimFovZoom < 1.001f ? 1.0f : sAimFovZoom);
+    s32 i;
+    for (i = 0; i < SKY_LAYERS; i++) {
+        SkyMotion* motion = &sSkyMotion[i];
+        if (motion->batch == batch) {
+            sSkyMoving = TRUE;
+            zoom = gSkyZoomRects ? zoom * 64.0f : 64.0f;
+            gEXSetRectMotion(D_801A90F0_1844F0, (s32)(motion->previous[0] * zoom), (s32)(motion->previous[1] * zoom),
+                             (s32)(motion->current[0] * zoom), (s32)(motion->current[1] * zoom));
+            D_801A90F0_1844F0 += 2;
+            return;
+        }
+    }
+}
+
+void sky_motion_end(void) {
+    if (sSkyMoving) {
+        sSkyMoving = FALSE;
+        gEXSetRectMotion(D_801A90F0_1844F0, 0, 0, 0, 0);
+        D_801A90F0_1844F0 += 2;
+    }
 }
 
 // Sky zoom. The sky is drawn with texture rectangles that the projection never touches, so when the view zooms in
@@ -3957,8 +4172,6 @@ s32 sky_scale_pitch(s32 pitch) {
 // (dsdx, dtdy) shrinks so the picture is magnified. gSkyZoomRects = 0 turns it off. The sky scroll itself is divided by
 // the zoom in sky_scale_yaw (gSkyZoomDamp = 1) since scaling the positions already magnifies the motion.
 // f1: the rectangle's G_RDPHALF_2 command; before it come E4 (lr), ul, E1 (s, t), after it comes the D(s)/D(t) word.
-s32 gSkyZoomRects = 1;
-float gSkyZoomForce = 0.0f; // Debug: zoom the sky as if the view were zoomed by this much.
 s32 gSkyZoomPad = 2;       // Debug: grow each tile by this many quarter pixels right and down.
 void sky_zoom_rect(u32* f1) {
     float z = gSkyZoomForce > 1.0f ? gSkyZoomForce : sAimFovZoom;

@@ -13,7 +13,7 @@ extern s32 gFpArmHold, gFpBusterDown, gFpBusterAhead, gFpOtherDown, gFpOtherAhea
 extern s32 gSkyAspectFix, gSkyZoomRects, gSkyZoomPad, gFillTileHack;
 extern s32 gDbgOverlap, gSeamLog, gSeamFallback, gSeamExact, gOvNoY, gSeamSums, gLodRestore;
 extern float gFreeAimRaise, gAimFriction, gAimPull, gFocusAdjustSens;
-extern float gSkyCalibrationH, gSkyCalibrationV, gSkyZoomDamp, gSkyLead, gSkyZoomForce;
+extern float gSkyCalibrationH, gSkyCalibrationV, gSkyZoomDamp, gSkyZoomForce;
 
 // Keys poke.py changes by hand. Left out: values the code itself rewrites (pad drive, warp, steering, counters).
 #define KEY(v) { #v, &v, 0 }
@@ -27,7 +27,7 @@ static const struct { const char* name; void* addr; s32 isFloat; } sKeys[] = {
     KEY(gFpKick), KEY(gSkyAspectFix), KEY(gSkyZoomRects), KEY(gSkyZoomPad), KEY(gFillTileHack), KEY(gDbgOverlap),
     KEY(gSeamLog), KEY(gSeamFallback), KEY(gSeamExact), KEY(gOvNoY), KEY(gSeamSums), KEY(gLodRestore),
     KEYF(gFreeAimRaise), KEYF(gAimFriction), KEYF(gAimPull), KEYF(gFocusAdjustSens), KEYF(gSkyCalibrationH),
-    KEYF(gSkyCalibrationV), KEYF(gSkyZoomDamp), KEYF(gSkyLead), KEYF(gSkyZoomForce),
+    KEYF(gSkyCalibrationV), KEYF(gSkyZoomDamp), KEYF(gSkyZoomForce),
 };
 #define KEY_COUNT (sizeof(sKeys) / sizeof(sKeys[0]))
 static u32 sKeyBits[KEY_COUNT];

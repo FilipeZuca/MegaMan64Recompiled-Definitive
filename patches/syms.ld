@@ -78,3 +78,4 @@ recomp_stage_invincible = 0x8F00012C;
 recomp_get_shadows = 0x8F000130;
 recomp_set_aim_distance = 0x8F000134;
 recomp_set_player_shadow = 0x8F000138;
+recomp_capture_scene = 0x8F00013C;

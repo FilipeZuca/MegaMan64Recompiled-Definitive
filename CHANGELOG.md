@@ -9,6 +9,34 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
 
 ## [Unreleased]
 
+### Added
+- **Global Illumination** also lights the bumps of the textures, so walls and floors have more depth.
+- HD pack 0.4.16: no more colored outline around the letters of the title menu, and no more broken strips on the police
+  station.
+
+### Changed
+- **Depth of Field** is much softer and has twice the resolution. It leaves the title screen alone, blurs the sky less, only
+  touches what is very far away while you play, and fades out when a cutscene ends.
+- **Bloom** is softer.
+- **Shadows** are sharper at medium distance, and doors and gates no longer cast them.
+- Mouse sensitivity has more precision at slow speeds: 50% is now what 15% was. Your current speed is kept, up to the new
+  maximum (the old 60%).
+
+### Fixed
+
+**Graphics**
+- Cutscenes that blurred their own subject, such as the robot chasing Mega Man on the tower and the wrecked Flutter.
+- Lighting that flickered while moving the camera, and shadows that jumped when going from one part of the city to another.
+- The camera, the sky and the world trembled in slow turns.
+- **Cloud Shadows** made stripes that slid along walls and trees.
+
+**Camera and controls**
+- Lock-on works again on the Servbot that jumps out of a destroyed tank, and aims at the eye of the rocket-shaped Reaverbot.
+- The crosshair stays on the same spot when you start and stop aiming.
+- First person: loose arms while climbing a ledge, the view jumping into doors as they open, and walls pulling the view sideways in
+  narrow places.
+- The interaction dot goes away once you use it, and comes back when you walk away.
+
 ## [0.3.0-beta] - 2026-12-28
 
 ### Added

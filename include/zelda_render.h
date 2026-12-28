@@ -52,6 +52,10 @@ namespace zelda64 {
         // Strength of the real shadow of Mega Man, from 0 to 1.
         void set_player_shadow_strength(float strength);
 
+        // Keeps what the effects need to know about the frame that the display list draws. Interpolated if its matrices follow the
+        // ones of the previous frame. The fraction of the translation of the view, 16.16, can be null.
+        void capture_scene(const uint8_t* rdram, uint32_t display_list, bool interpolated, const int32_t* view_fraction);
+
         void trigger_texture_pack_update();
         void enable_texture_pack(const recomp::mods::ModContext& context, const recomp::mods::ModHandle& mod);
         void disable_texture_pack(const recomp::mods::ModHandle& mod);

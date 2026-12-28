@@ -1062,9 +1062,15 @@ void recomp::get_gyro_deltas(float* x, float* y) {
     *y = cur_rotation_delta[1] * sensitivity;
 }
 
+// Squared, so slow speeds have most of the slider. 50% turns the camera as much as 15% did up to v0.3 (config.cpp converts it).
+static float mouse_speed() {
+    const float sensitivity = (float)recomp::get_mouse_sensitivity() / 100.0f;
+    return sensitivity * sensitivity * 0.6f;
+}
+
 void recomp::get_mouse_deltas(float* x, float* y) {
     std::array<float, 2> cur_mouse_delta = InputState.mouse_delta;
-    float sensitivity = (float)recomp::get_mouse_sensitivity() / 100.0f;
+    float sensitivity = mouse_speed();
     *x = cur_mouse_delta[0] * sensitivity;
     *y = cur_mouse_delta[1] * sensitivity;
 }
@@ -1086,7 +1092,7 @@ void recomp::consume_mouse_camera_deltas(float* x, float* y) {
         InputState.mouse_camera_last_consume = now;
     }
 
-    float sensitivity = (float)recomp::get_mouse_sensitivity() / 100.0f;
+    float sensitivity = mouse_speed();
     *x = cur_delta[0] * sensitivity;
     *y = cur_delta[1] * sensitivity;
 

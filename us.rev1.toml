@@ -349,6 +349,78 @@ text = """
 	}
 """
 
+#Smooth sky - the sky moves in whole pixels of 320 once per game frame. sky_layer_scroll picks where the tiles of each layer
+# ($s3) start and how they move until the next frame, sky_layer_batch ($a1: the primitive that draws them) remembers which
+# rectangles are theirs, and the draw tells RT64 (mouse_camera.c).
+[[patches.hook]]
+func = "func_80037F78_13378"
+before_vram = 0x800382D8
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		ctx->r4 = savedCtx.r19;
+		sky_layer_scroll(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""
+
+[[patches.hook]]
+func = "func_80037F78_13378"
+before_vram = 0x800384E8
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		ctx->r4 = savedCtx.r19;
+		sky_layer_batch(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""
+
+[[patches.hook]]
+func = "func_8002E8FC_9CFC"
+before_vram = 0x8002E9A8
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		ctx->r4 = savedCtx.r20;
+		sky_motion_begin(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""
+
+[[patches.hook]]
+func = "func_8002E8FC_9CFC"
+before_vram = 0x8002ED78
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		sky_motion_end(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""
+
+# Tiles for the edge that the motion uncovers: 0xF0 to 0x100 and 0x140 to 0x160. That's 12 by 9 at most, and the game sorts
+# them in a table for 112 (0x801FEC70).
+[[patches.instruction]]
+func = "func_80037F78_13378"
+vram = 0x8003833C
+value = 0x29220100 # slti $v0, $t1, 0x100
+
+[[patches.instruction]]
+func = "func_80037F78_13378"
+vram = 0x8003848C
+value = 0x29220100 # slti $v0, $t1, 0x100
+
+[[patches.instruction]]
+func = "func_80037F78_13378"
+vram = 0x80038384
+value = 0x28E20160 # slti $v0, $a3, 0x160
+
+[[patches.instruction]]
+func = "func_80037F78_13378"
+vram = 0x8003846C
+value = 0x28E20160 # slti $v0, $a3, 0x160
+
 #Stretch Sky Rectangles
 [[patches.hook]]
 func = "func_8002E8FC_9CFC"

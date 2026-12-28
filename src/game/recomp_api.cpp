@@ -83,6 +83,13 @@ extern "C" void recomp_set_player_shadow(uint8_t* rdram, recomp_context* ctx) {
     zelda64::renderer::set_player_shadow_strength(_arg<0, s32>(rdram, ctx) / 100.0f);
 }
 
+// The display list of a frame is ready: display list, 1 if the scene follows the previous frame, 16.16 fractions of the
+// translation of the view or NULL.
+extern "C" void recomp_capture_scene(uint8_t* rdram, recomp_context* ctx) {
+    zelda64::renderer::capture_scene(rdram, _arg<0, u32>(rdram, ctx), _arg<1, s32>(rdram, ctx) != 0,
+        (_arg<2, u32>(rdram, ctx) != 0) ? _arg<2, s32*>(rdram, ctx) : nullptr);
+}
+
 // What Mega Man aims at, for the depth of field (graphics menu).
 extern "C" void recomp_set_aim_distance(uint8_t* rdram, recomp_context* ctx) {
     zelda64::renderer::set_aim_distance(_arg<0, s32>(rdram, ctx));
