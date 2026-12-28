@@ -1415,6 +1415,33 @@ static u8* sFocusAdjustFor;       // target the offset belongs to (NULL = not lo
 static float sFocusOffYaw, sFocusOffPitch, sFocusBasePitch;
 static s32 sFocusBaseYaw;         // Mega Man's yaw facing the target, eased like before; the offset adds to it
 
+// The lock-on tilts the view to frame its target. When it ends, the view eases back to the tilt it had before, unless
+// the player tilts it on purpose first (a mouse always moves a little, so small moves don't count).
+#define FOCUS_TILT_TAKEN 12.0f    // ~1 degree in a frame
+s32 gFocusTiltBack = 1;           // live: 0 leaves the view the way the lock-on left it
+static float* sFocusTilt = NULL;  // the view's pitch the lock-on moved, NULL = none
+static float sFocusTiltBefore;
+
+static void focus_tilt_start(float* pitch) {
+    if (sFocusTilt != pitch) {
+        sFocusTilt = pitch;
+        sFocusTiltBefore = *pitch;
+    }
+}
+
+static void focus_tilt_back(float* pitch, float pitchChange, bool taken) {
+    float left = sFocusTiltBefore - *pitch;
+    if (sFocusTilt != pitch) {
+        return;
+    }
+    if (taken || !gFocusTiltBack || pitchChange > FOCUS_TILT_TAKEN || pitchChange < -FOCUS_TILT_TAKEN ||
+        (left < 1.0f && left > -1.0f)) {
+        sFocusTilt = NULL;
+        return;
+    }
+    *pitch += left * FOCUS_PITCH_TURN;
+}
+
 // R3 / F toggles the lock-on, in either view; it ends when the target leaves the buster's reach or stays hidden behind
 // the level from both Mega Man and the camera. When the target dies (or can't be hit any more) it moves to the next enemy
 // in view and close by, if one shows up within FOCUS_NEXT_FRAMES.
@@ -1802,6 +1829,7 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
             // within gFocusAdjust; pushing hard past that edge switches target (focus_flick). Aiming frees it again.
             float offYaw, offPitch, wanted;
             s32 toTarget, dx, dz, dy, point[3], part;
+            focus_tilt_start(&sFirstPersonPitch);
             if (sFocusAdjustFor != sFocusTarget) {
                 sFocusAdjustFor = sFocusTarget;
                 sFocusOffYaw = sFocusOffPitch = 0.0f;
@@ -1832,6 +1860,9 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
             pitchChange = 0.0f;
         } else {
             sFocusAdjustFor = NULL;
+            if (sFocusTarget == NULL) {
+                focus_tilt_back(&sFirstPersonPitch, pitchChange, sFpAimHeld);
+            }
             if (armed) {
                 apply_aim_assist(eyeX, eyeY, eyeZ, PLAYER_YAW(player) + 0x800, (s32)sFirstPersonPitch, &yawChange,
                                  &pitchChange);
@@ -1908,8 +1939,9 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
             sAiming = aimHeld;
             focus_handle_presses(player, sOrbitYaw);
             if (sFocusTarget != NULL && !aimHeld) {
-                // Turn the camera to look past Mega Man at the target; the stick still tilts it up and down.
+                // Turn the camera to look past Mega Man at the target.
                 s32 toTarget = focus_flick(player, yawChange, pitchChange);
+                focus_tilt_start(&sThirdPersonPitchOffset);
                 sOrbitYaw = (sOrbitYaw + (s32)(wrap_angle(toTarget - sOrbitYaw) * FOCUS_TURN)) & 0xFFF;
                 yawChange = 0.0f;
                 // Tilt to frame the target: look from Mega Man's head height toward the locked point.
@@ -1929,6 +1961,9 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
                     sThirdPersonPitchOffset += (wantedOffset - sThirdPersonPitchOffset) * FOCUS_PITCH_TURN;
                     pitchChange = 0.0f;
                 }
+            } else if (sFocusTarget == NULL) {
+                // While aiming the stick moves the aim, not this tilt.
+                focus_tilt_back(&sThirdPersonPitchOffset, aimHeld ? 0.0f : pitchChange, FALSE);
             }
             orbitTarget = *target;
             sAimBlend += ((aimHeld ? 1.0f : 0.0f) - sAimBlend) * AIM_BLEND_SPEED;
@@ -2310,7 +2345,6 @@ static void dodge_steer(u8* player) {
 
 #define MSG_WIN_BASE 0x801D8870u
 #define MSG_WIN_STRIDE 0xC4u
-#define MSG_WAIT_MASK (*(volatile u32*)0x802077F0)
 // Loaded scene 1 = prologue and title after boot. After a reset the title keeps the last area loaded, so also look at the
 // game's main task (0x801BBAF0, see menu_scene in gfx_patches.c).
 #define TITLE_SCREEN_ACTIVE (*(u16*)&D_801BC380_197780[0xD0] == 1 || *(volatile u32*)0x801BBAF0 == 0x8005D240)
@@ -2361,6 +2395,21 @@ static void enable_msg_choice_cancel(void) {
             }
         }
     }
+}
+
+// A page is up and the game waits for the player (op 0x9F, the game's own small arrow). Boxes that turn their pages by
+// themselves (0x00040000) go through the same op, so they are left out.
+static bool msg_page_waiting(void) {
+    s32 i;
+    for (i = 0; i < 4; i++) {
+        u32 win = MSG_WIN_BASE + (u32)i * MSG_WIN_STRIDE;
+        u32 sp = *(volatile u32*)(win + 0x6C);
+        if ((*(volatile u32*)win & 0x81040000u) == 0x81000000u && (sp & 0xFF000000u) == 0x80000000u &&
+            *(volatile u8*)sp == 0x9F) {
+            return TRUE;
+        }
+    }
+    return FALSE;
 }
 
 static bool dialog_box_active(void) {
@@ -4210,7 +4259,7 @@ static void dialog_prompt_draw(void) {
     s32 cx, cy, style;
     u8 alpha;
 
-    if (!dialog_box_active() || (MSG_WAIT_MASK & 0x001E0000u) == 0) {
+    if (!dialog_box_active() || !msg_page_waiting()) {
         sDialogPromptFrames = 0;
         return;
     }

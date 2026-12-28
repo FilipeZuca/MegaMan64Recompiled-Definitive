@@ -473,6 +473,20 @@ static bool door_plate_shot(void) {
            view[5] == 0 && view[6] == 0x1BE && view[7] == 0x2E2;
 }
 
+// The mayor's thanks (event 0x1A) opens from further back than his office floor goes, which left the last rows of the
+// screen black until the camera moves in. They're painted in the carpet's colour (lighter in the ruined office, area 4)
+// before the scene, so only what the floor doesn't reach shows it.
+static void paint_floor_end(void) {
+    s32* view = (s32*)0x801D4760;
+    if (*(volatile u16*)0x801BC5B0 != 0x011A || *(volatile u8*)0x801BC438 != 6 || view[0] != 0x10000000 ||
+        view[2] != 0x10000000 || view[6] != 0x70 || view[7] < 0x320) {
+        return;
+    }
+    gDPSetFillColor(D_801A90F0_1844F0++, *(volatile u8*)0x801BC439 == 4 ? FILL_COLOR(162, 45, 36) : FILL_COLOR(138, 37, 28));
+    gDPFillRectangle(D_801A90F0_1844F0++, 0, D_800A6C9C_8209C - 12, D_800A6C9A_8209A - 1, D_800A6C9C_8209C - 1);
+    gDPPipeSync(D_801A90F0_1844F0++);
+}
+
 //Main Draw
 RECOMP_PATCH void func_800276EC_2AEC(s32 arg0) {
     s32 sp14;
@@ -579,6 +593,7 @@ RECOMP_PATCH void func_800276EC_2AEC(s32 arg0) {
                                     FILL_COLOR(gfxContext->bgPrimRed, gfxContext->bgPrimGreen, gfxContext->bgPrimBlue));
                     gDPFillRectangle(D_801A90F0_1844F0++, 0, 0, D_800A6C9A_8209A - 1, D_800A6C9C_8209C - 1);
                     gDPPipeSync(D_801A90F0_1844F0++);
+                    paint_floor_end();
                 }
                 viewport = func_800281C8_35C8(0x10);
                 mtxprojectionMtx = func_800281C8_35C8(0x40);

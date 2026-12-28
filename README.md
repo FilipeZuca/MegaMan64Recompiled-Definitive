@@ -152,8 +152,6 @@ This list is kept current. Fixed items move to the [CHANGELOG](CHANGELOG.md).
 - Yes/No choices in dialogue: not yet confirmed that the choice can always be changed, in both views; the button icon
   can be missing in that box.
 - Some enemies can't be locked on.
-- Releasing the lock-on after moving the aim can leave the camera tilted; straighten it with the camera stick or mouse.
-- The "continue" button is missing next to some text boxes, mostly in the tutorial.
 - Options menu with the modern camera on: the first Esc frees the mouse and the second opens the menu; the first click
   after opening it is sometimes ignored.
 - The on-screen button hints show the default layout, not remapped buttons.

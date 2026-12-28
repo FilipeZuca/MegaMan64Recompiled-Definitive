@@ -56,6 +56,9 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
 - The green arrow of the item lists in the pause menu sits on its box again in widescreen, instead of over the button
   legend.
 - Red dots on the title screen and pink outlines on the opening's clouds without the HD texture pack.
+- The "continue" button is back in the corner of dialogue and tutorial boxes while they wait for you.
+- Letting go of the lock-on left the camera tilted. It now eases back to the tilt it had before, unless you move it.
+- A black strip at the bottom of the screen when the mayor thanks Mega Man in the office.
 
 ## [0.2.0-beta] - 2026-12-27
 
