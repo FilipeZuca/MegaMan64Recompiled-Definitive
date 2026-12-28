@@ -429,6 +429,31 @@ void zelda64::set_texture_filter_mode(zelda64::TextureFilterMode mode) {
     }
 }
 
+static std::atomic<zelda64::EffectLevel> ambient_occlusion_level = zelda64::EffectLevel::Off;
+static std::atomic<zelda64::EffectLevel> bloom_level = zelda64::EffectLevel::Off;
+
+zelda64::EffectLevel zelda64::get_ambient_occlusion_level() {
+    return ambient_occlusion_level.load();
+}
+
+void zelda64::set_ambient_occlusion_level(zelda64::EffectLevel level) {
+    ambient_occlusion_level.store(level);
+    if (graphics_model_handle) {
+        graphics_model_handle.DirtyVariable("ambient_occlusion");
+    }
+}
+
+zelda64::EffectLevel zelda64::get_bloom_level() {
+    return bloom_level.load();
+}
+
+void zelda64::set_bloom_level(zelda64::EffectLevel level) {
+    bloom_level.store(level);
+    if (graphics_model_handle) {
+        graphics_model_handle.DirtyVariable("bloom");
+    }
+}
+
 void zelda64::set_first_person_fog_mode(zelda64::FirstPersonFogMode mode) {
     control_options_context.first_person_fog_mode.store(mode);
     if (general_model_handle) {
@@ -593,9 +618,12 @@ class ConfigTabsetListener : public Rml::EventListener {
                 Rml::ElementTabSet* tabset = recompui::get_config_tabset();
                 Rml::Element* tabs = recompui::get_child_by_tag(tabset, "tabs");
                 if (tabs != nullptr) {
+                    // The graphics options scroll, and the automatic search doesn't look inside scrolling lists.
+                    bool in_graphics_tab = (tab_index == recompui::config_tab_to_index(recompui::ConfigTab::Graphics));
+                    Rml::Property nav_down = in_graphics_tab ? Rml::Property{ "#res_original", Rml::Unit::STRING } : Rml::Property{ Rml::Style::Nav::Auto };
                     size_t num_children = tabs->GetNumChildren();
                     for (size_t i = 0; i < num_children; i++) {
-                        tabs->GetChild(i)->SetProperty(Rml::PropertyId::NavDown, Rml::Style::Nav::Auto);
+                        tabs->GetChild(i)->SetProperty(Rml::PropertyId::NavDown, nav_down);
                     }
                 }
             }
@@ -674,6 +702,12 @@ public:
                 if (option_index == -1 && event.GetType() == "mouseout" && event.GetCurrentElement() != event.GetTargetElement()) {
                     return;
                 }
+                // The focused input is only the top of the option: in a scrolling list, show its title and choices too.
+                if (event.GetId() == Rml::EventId::Focus) {
+                    if (Rml::Element* option = event.GetTargetElement()->Closest(".config-option")) {
+                        option->ScrollIntoView(Rml::ScrollAlignment::Nearest);
+                    }
+                }
                 focused_config_option_index = option_index;
                 model_handle.DirtyVariable("cur_config_index");
             });
@@ -712,6 +746,22 @@ public:
                 zelda64::TextureFilterMode mode;
                 set_option(mode, in);
                 zelda64::set_texture_filter_mode(mode);
+            }
+        );
+        constructor.BindFunc("ambient_occlusion",
+            [](Rml::Variant& out) { get_option(zelda64::get_ambient_occlusion_level(), out); },
+            [](const Rml::Variant& in) {
+                zelda64::EffectLevel level;
+                set_option(level, in);
+                zelda64::set_ambient_occlusion_level(level);
+            }
+        );
+        constructor.BindFunc("bloom",
+            [](Rml::Variant& out) { get_option(zelda64::get_bloom_level(), out); },
+            [](const Rml::Variant& in) {
+                zelda64::EffectLevel level;
+                set_option(level, in);
+                zelda64::set_bloom_level(level);
             }
         );
         constructor.BindFunc("rr_manual_value",

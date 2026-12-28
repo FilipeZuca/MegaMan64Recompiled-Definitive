@@ -325,6 +325,8 @@ void zelda64::renderer::RT64Context::send_dl(const OSTask* task) {
     check_texture_pack_actions();
     // Live switch from the Graphics menu; RT64 reads this flag while building each frame.
     app->userConfig.threePointFiltering = zelda64::get_texture_filter_mode() == zelda64::TextureFilterMode::ThreePoint;
+    app->state->extended.ambientOcclusionLevel = static_cast<uint8_t>(zelda64::get_ambient_occlusion_level());
+    app->state->extended.bloomLevel = static_cast<uint8_t>(zelda64::get_bloom_level());
     app->state->rsp->reset();
     app->interpreter->loadUCodeGBI(task->t.ucode & 0x3FFFFFF, task->t.ucode_data & 0x3FFFFFF, true);
     app->processDisplayLists(app->core.RDRAM, task->t.data_ptr & 0x3FFFFFF, 0, true);

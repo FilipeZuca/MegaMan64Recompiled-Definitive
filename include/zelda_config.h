@@ -163,6 +163,25 @@ namespace zelda64 {
     TextureFilterMode get_texture_filter_mode();
     void set_texture_filter_mode(TextureFilterMode mode);
 
+    // Strength of an optional graphics effect. The values match the levels of RT64's post effects.
+    enum class EffectLevel {
+        Off,
+        Low,
+        High,
+        OptionCount
+    };
+
+    NLOHMANN_JSON_SERIALIZE_ENUM(zelda64::EffectLevel, {
+        {zelda64::EffectLevel::Off, "Off"},
+        {zelda64::EffectLevel::Low, "Low"},
+        {zelda64::EffectLevel::High, "High"}
+    });
+
+    EffectLevel get_ambient_occlusion_level();
+    void set_ambient_occlusion_level(EffectLevel level);
+    EffectLevel get_bloom_level();
+    void set_bloom_level(EffectLevel level);
+
     FirstPersonStrafeMode get_first_person_strafe_mode();
     void set_first_person_strafe_mode(FirstPersonStrafeMode mode);
 

@@ -101,8 +101,8 @@ Shops and the dungeon map use the menu buttons too; on the dungeon map the stick
 The controls menu rebinds most buttons. Aim, lock-on, sprint, the view swap and F8 are fixed.
 
 Options added by this edition: **Definitive Features** (on / off), **Modern Camera** (off / third / first person),
-**Field of View**, **First Person Strafe**, **Fog** (off / subtle) and **Texture Filter** (three-point / bilinear /
-sharp ground).
+**Field of View**, **First Person Strafe**, **Fog** (off / subtle), **Texture Filter** (three-point / bilinear /
+sharp ground), **Ambient Occlusion** and **Bloom** (off / low / high, both off by default).
 
 ## FAQ
 
@@ -210,6 +210,8 @@ organized and the development tools.
 - [N64Recomp](https://github.com/N64Recomp/N64Recomp) and [N64ModernRuntime](https://github.com/N64Recomp/N64ModernRuntime)
   by Wiseguy, [RT64](https://github.com/rt64/rt64), [RmlUi](https://github.com/mikke89/RmlUi),
   [lunasvg](https://github.com/sammycage/lunasvg) and [FreeType](https://freetype.org/).
+- Ambient occlusion and bloom based on [VibinToast's RT64 fork](https://github.com/VibinToast/rt64) (MIT), made for Jet
+  Force Gemini.
 - HD textures upscaled with [4x-Textures-GTAV-rgt-s-dither](https://openmodeldb.info/models/4x-Textures-GTAV-rgt-s-dither)
   by Phips (CC-BY-4.0).
 - Fork changes by akuz, developed with Claude (Anthropic).

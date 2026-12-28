@@ -15,6 +15,9 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
   copy of it, so your save never changes. F5 repeats the stage, a switch keeps him from dying, and each stage can be
   marked OK or Bug (kept in `stage_marks.json`). `--stage <id>` on the command line opens the game right in a stage; the
   ids are in `assets/stages.json`. Two cutscenes that don't work yet are listed but disabled.
+- Graphics menu: **Ambient Occlusion** and **Bloom** (Off / Low / High, both Off by default). The first darkens corners
+  and the places where things meet the ground, the second makes the brightest parts of the scene glow. They only touch
+  the 3D scene, never the HUD, dialogue or menus, and change right away without Apply.
 
 ### Changed
 - Debug mode: the interface debugger opens with F12 instead of F8, which is the HD pack key.
@@ -34,6 +37,8 @@ release notes are written from it. Categories: Added, Changed, Fixed, Removed, K
   Man stays visible instead of the camera ending up inside his head.
 
 ### Fixed
+- Settings: going down from the Graphics tab with a controller or the keyboard skipped straight to the last options. It
+  now starts at the first one, and the list scrolls.
 - Options: the "Turn" and "Slide" lines had an empty space where the strafe button goes. They now show L1, LB or A/D,
   following the device in use.
 - Life and weapon energy gauges drawn too big and out of place in widescreen after starting with NEW GAME: the frame

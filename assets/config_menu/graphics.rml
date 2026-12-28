@@ -4,7 +4,7 @@
     <body>
         <form class="config__form">
             <div class="config__hz-wrapper">
-                <div class="config__wrapper" data-event-mouseout="set_cur_config_index(-1)">
+                <div class="config__wrapper" data-event-mouseout="set_cur_config_index(-1)" style="height: 100%; overflow-y: auto">
                     <div class="config-option" data-event-mouseover="set_cur_config_index(0)">
                         <label class="config-option__title">Resolution</label>
                         <div class="config-option__list">
@@ -277,7 +277,7 @@
                                 data-checked="texture_filter_mode"
                                 value="ThreePoint"
                                 id="tf_three_point"
-                                style="nav-up: #hr_original; nav-down: #apply_button"
+                                style="nav-up: #hr_original; nav-down: #ao_off"
                             />
                             <label class="config-option__tab-label" for="tf_three_point">Three-Point</label>
                             <input type="radio"
@@ -287,7 +287,7 @@
                                 data-checked="texture_filter_mode"
                                 value="Bilinear"
                                 id="tf_bilinear"
-                                style="nav-up: #hr_16_9; nav-down: #apply_button"
+                                style="nav-up: #hr_16_9; nav-down: #ao_low"
                             />
                             <label class="config-option__tab-label" for="tf_bilinear">Bilinear</label>
                             <input type="radio"
@@ -297,9 +297,81 @@
                                 data-checked="texture_filter_mode"
                                 value="NearestTerrain"
                                 id="tf_nearest_terrain"
-                                style="nav-up: #hr_full; nav-down: #apply_button"
+                                style="nav-up: #hr_full; nav-down: #ao_high"
                             />
                             <label class="config-option__tab-label" for="tf_nearest_terrain">Sharp Ground</label>
+                        </div>
+                    </div>
+
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(8)">
+                        <label class="config-option__title">Ambient Occlusion</label>
+                        <div class="config-option__list">
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(8)"
+                                name="ambient-occlusion"
+                                data-checked="ambient_occlusion"
+                                value="Off"
+                                id="ao_off"
+                                style="nav-up: #tf_three_point; nav-down: #bloom_off"
+                            />
+                            <label class="config-option__tab-label" for="ao_off">Off</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(8)"
+                                name="ambient-occlusion"
+                                data-checked="ambient_occlusion"
+                                value="Low"
+                                id="ao_low"
+                                style="nav-up: #tf_bilinear; nav-down: #bloom_low"
+                            />
+                            <label class="config-option__tab-label" for="ao_low">Low</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(8)"
+                                name="ambient-occlusion"
+                                data-checked="ambient_occlusion"
+                                value="High"
+                                id="ao_high"
+                                style="nav-up: #tf_nearest_terrain; nav-down: #bloom_high"
+                            />
+                            <label class="config-option__tab-label" for="ao_high">High</label>
+                        </div>
+                    </div>
+
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(9)">
+                        <label class="config-option__title">Bloom</label>
+                        <div class="config-option__list">
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(9)"
+                                name="bloom"
+                                data-checked="bloom"
+                                value="Off"
+                                id="bloom_off"
+                                style="nav-up: #ao_off; nav-down: #apply_button"
+                            />
+                            <label class="config-option__tab-label" for="bloom_off">Off</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(9)"
+                                name="bloom"
+                                data-checked="bloom"
+                                value="Low"
+                                id="bloom_low"
+                                style="nav-up: #ao_low; nav-down: #apply_button"
+                            />
+                            <label class="config-option__tab-label" for="bloom_low">Low</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(9)"
+                                name="bloom"
+                                data-checked="bloom"
+                                value="High"
+                                id="bloom_high"
+                                style="nav-up: #ao_high; nav-down: #apply_button"
+                            />
+                            <label class="config-option__tab-label" for="bloom_high">High</label>
                         </div>
                     </div>
 
@@ -341,6 +413,12 @@
                     <p data-if="cur_config_index == 7">
                         How textures are smoothed. Applies immediately. <b>Three-Point</b> is the N64's original filter. <b>Bilinear</b> is smoother. <b>Sharp Ground</b> is bilinear, but the ground and walls are drawn unfiltered, so their pieces meet without a visible border.
                     </p>
+                    <p data-if="cur_config_index == 8">
+                        Darkens corners, creases and the places where objects meet the ground. Applies immediately. <b>Low</b> stays close to the original look. <b>High</b> is much stronger.
+                    </p>
+                    <p data-if="cur_config_index == 9">
+                        Makes the brightest parts of the scene glow. Applies immediately. <b>Low</b> stays close to the original look. <b>High</b> is much stronger. The sky and the HUD never glow.
+                    </p>
                 </div>
             </div>
             <div class="config__footer">
@@ -353,7 +431,7 @@
                         data-attrif-disabled="!options_changed"
                         onclick="apply_options"
                         id="apply_button"
-                        style="nav-up:#tf_three_point"
+                        style="nav-up:#bloom_off"
                     >
                         <div class="button__label">Apply<span class="prompt-font-sm">{{gfx_help__apply}}</span></div>
                     </button>
