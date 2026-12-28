@@ -38,10 +38,18 @@ strafing all work.
 
 ### HD texture pack
 
-More than 16,000 textures upscaled 4x, some 8x. It is an optional download, and **F8** turns it on and off while you
+More than 26,000 textures upscaled 4x, some 8x. It is an optional download, and **F8** turns it on and off while you
 play.
 
 <p align="center"><img src="docs/images/hd-textures.jpg" alt="The same place with the original textures and with the HD texture pack"></p>
+
+### Optional graphics effects
+
+Real shadows, water with waves and reflections, cloud shadows, ambient occlusion, global illumination, bloom and depth of
+field. All off by default, in **Options → Graphics**. **See Game** (V, or Y / △) shrinks the menu so you can watch the
+game while you try them.
+
+<p align="center"><img src="docs/images/graphics-effects.jpg" alt="The lake and the city with the effects off and on"></p>
 
 ### Icons for your controller
 
@@ -102,9 +110,8 @@ The controls menu rebinds most buttons. Aim, lock-on, sprint, the view swap and 
 
 Options added by this edition: **Definitive Features** (on / off), **Modern Camera** (off / third / first person),
 **Field of View**, **First Person Strafe**, **Fog** (off / subtle), **Texture Filter** (three-point / bilinear /
-sharp ground), **Ambient Occlusion**, **Shadows**, **Cloud Shadows**, **Global Illumination**, **Water** and **Bloom** (off / low / high) and
-**Depth of Field** (off / cutscenes / always). The effects are all off by default. **See Game** (V, or Y / △) shrinks the
-menu to a narrow column so you can watch the game change while you try them.
+sharp ground), **Ambient Occlusion**, **Shadows**, **Cloud Shadows**, **Global Illumination**, **Water** and **Bloom**
+(off / low / high) and **Depth of Field** (off / cutscenes / always).
 
 ## FAQ
 
@@ -157,6 +164,7 @@ This list is kept current. Fixed items move to the [CHANGELOG](CHANGELOG.md).
 - Options menu with the modern camera on: the first Esc frees the mouse and the second opens the menu; the first click
   after opening it is sometimes ignored.
 - The on-screen button hints show the default layout, not remapped buttons.
+- The "Skip" hint of a cutscene shows over the settings menu opened during it.
 - No aim assist on the third person free aim (only while holding aim).
 
 **Camera and view**
@@ -165,18 +173,19 @@ This list is kept current. Fixed items move to the [CHANGELOG](CHANGELOG.md).
 - First person: walking along corridors the view can shift a little (the eye is smoothed against the steps of
   diagonal walls). In town some walls and backgrounds can go missing (the game's own culling was made for a narrower
   view).
+- After loading a save next to Roll's car, the camera can start inside it until you move.
 - Fog differs between first person (off or subtle) and third person (the game's own) in dungeons.
 
 **Graphics**
 
-- Models switch to their lower detail versions close to the camera (visible pop-in); some ground textures sharpen only
-  up close.
+- Some ground textures sharpen only up close.
 - Automatic dungeon doors briefly show geometry during their transition, in both views.
 - The sky moves in small steps at high frame rates (it is drawn as 2D rectangles that RT64 doesn't interpolate).
 - A thin blue line crosses the sky in the intro.
 - Some cutscenes have backgrounds made for 4:3 that don't cover a widescreen view (for example a red background).
-- Tutorial sea cutscene: the sea doesn't reach the horizon in every shot.
-- The shadow of a robot enemy is cut off.
+- The round shadow of a robot enemy is cut off (with **Shadows** off).
+- Water effect: only on the lake and on the sea around the tower, and it reflects only what is on the screen.
+- All effects together can be heavy at 4K. **Water** and **Global Illumination** cost the most.
 - HD pack: the HUD (LIFE, ZENNY, TIME), weapon titles and some menu text are still blurry.
 
 **Other**
@@ -212,6 +221,7 @@ organized and the development tools.
 - [N64Recomp](https://github.com/N64Recomp/N64Recomp) and [N64ModernRuntime](https://github.com/N64Recomp/N64ModernRuntime)
   by Wiseguy, [RT64](https://github.com/rt64/rt64), [RmlUi](https://github.com/mikke89/RmlUi),
   [lunasvg](https://github.com/sammycage/lunasvg) and [FreeType](https://freetype.org/).
+- The graphics effects live in [this fork of RT64](https://github.com/FilipeZuca/rt64/tree/definitive).
 - Ambient occlusion and bloom based on [VibinToast's RT64 fork](https://github.com/VibinToast/rt64) (MIT), made for Jet
   Force Gemini.
 - HD textures upscaled with [4x-Textures-GTAV-rgt-s-dither](https://openmodeldb.info/models/4x-Textures-GTAV-rgt-s-dither)
