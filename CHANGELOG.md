@@ -29,6 +29,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 - Actions remapped to F, C, L3 or R3 also triggering lock-on, the view toggle or sprint.
 - Freeze with a black screen near forest walls when **3D Trees** is enabled and the original camera is in use.
+- Stutter around City Hall and Downtown at high refresh rates with MSAA enabled. Thin light seams on the ground of these
+  areas are also gone.
 
 ## [0.4.0-beta] - 2026-12-28
 
