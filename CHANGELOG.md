@@ -31,6 +31,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Freeze with a black screen near forest walls when **3D Trees** is enabled and the original camera is in use.
 - Stutter around City Hall and Downtown at high refresh rates with MSAA enabled. Thin light seams on the ground of these
   areas are also gone.
+- Stage select: the game closing when **Roll's Spotter Car** was skipped, and when **Teisel Reads the News** was skipped or
+  ended.
 
 ## [0.4.0-beta] - 2026-12-28
 

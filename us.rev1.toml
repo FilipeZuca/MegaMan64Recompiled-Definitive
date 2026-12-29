@@ -1007,3 +1007,9 @@ text = """
 		*ctx = savedCtx;
 	}
 """
+
+# Skipping the Spotter Car cutscene: the mission gives the event its actor, the stage select doesn't.
+[[patches.hook]]
+func = "func_802292B8_ovl7"
+before_vram = 0x8022943C
+text = "if (ctx->r3 == 0) goto L_80229448;"
