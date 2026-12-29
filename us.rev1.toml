@@ -74,6 +74,29 @@ text= """
 	}
 	"""
 
+#Terrain seams - the flat blocks of 2048 units (the lake) get the exact placement of the other tiles
+[[patches.hook]]
+func = "func_800869D0_61DD0"
+before_vram = 0x80086E84
+text= """
+	{
+		recomp_context savedCtx = *ctx;
+		terrain_tile_matrix_begin(rdram, ctx);
+		*ctx = savedCtx;
+	}
+	"""
+
+[[patches.hook]]
+func = "func_800869D0_61DD0"
+before_vram = 0x80086E8C
+text= """
+	{
+		recomp_context savedCtx = *ctx;
+		terrain_tile_matrix_end(rdram, ctx);
+		*ctx = savedCtx;
+	}
+	"""
+
 #Terrain seams - Grow tiles while their matrix is converted
 [[patches.hook]]
 func = "func_8003912C_1452C"
