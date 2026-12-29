@@ -119,6 +119,9 @@ extern u8 D_80210B62_1EBF62;
 // stay out of view until an animation (shooting, special weapons) swings them up, like a shooter's viewmodel. The torso,
 // hips and legs (0, 8-14) and the head (1) are hidden so the camera can sit behind the head without seeing them.
 #define FIRST_PERSON_PART_MASK ((1 << 3) | (1 << 4) | (1 << 6) | (1 << 7))
+#define FIRST_PERSON_LEDGE_PARTS (0x3F << 2) // both arms, from the shoulder to the hand
+#define FP_LEDGE_CLOSER 3 // times closer to the camera, see draw_megaman_part
+#define FP_LEDGE_CLIMB 55 // how far up he goes with his hands in view
 #define FIRST_PERSON_PUNCH_PAD 2 // drawn in towns: without it the punching forearm's open end floats in view
 #define PLAYER_COMBAT_STATE(p) (*(u8*)((p) + 0x171)) // Zero in towns, where Mega Man kicks instead of shooting.
 
@@ -3333,6 +3336,9 @@ static void fp_arm_capture(u8* player) {
 }
 
 // Queues one of Mega Man's parts, placed by its bone and seen through the given view matrix.
+static bool sOnLedge = FALSE;
+static s32 sLedgeY; // where he hung from the ledge
+
 static void draw_megaman_part(u8* player, PsxMatrix* view, s32 bone, s32 part, u32 tag) {
     PsxMatrix* partMtx = &D_80210990_1EBD90[0];
     PsxMatrix* boneMtx = &PLAYER_BONE_MATRICES(player)[bone];
@@ -3399,18 +3405,36 @@ static void draw_megaman_part(u8* player, PsxMatrix* view, s32 bone, s32 part, u
         boneVec = &turnedVec;
     }
 
+    // Pushing himself up his shoulders would cover the view: the arms leave through the bottom of it instead.
+    if (sOnLedge && sFirstPersonActive) {
+        s32 climbed = sLedgeY - PLAYER_POS_Y(player) - FP_LEDGE_CLIMB;
+        turnedVec = *boneVec;
+        turnedVec.y += climbed > 0 ? climbed * 2 : 0;
+        boneVec = &turnedVec;
+    }
+
     func_800306F0_BAF0(view, boneMtx, partMtx);
     for (axis = 0; axis < 3; axis++) {
         s32 moved = (s32)rotated_axis(view, axis, boneVec->x, boneVec->y, boneVec->z);
         partMtx->t[axis] = view->t[axis] + (moved >> 12);
         sPartFraction[axis] = ((moved & 0xFFF) << 4) + (view == &sViewmodelView ? sViewmodelFraction : sGameplayFraction)[axis];
+        // The arms go into the wall he hangs from. Smaller and closer to the camera by the same amount they look the same,
+        // in front of it.
+        if (sOnLedge && sFirstPersonActive) {
+            s32 whole = (partMtx->t[axis] << 8) + (sPartFraction[axis] >> 8);
+            s32 column;
+            whole /= FP_LEDGE_CLOSER;
+            partMtx->t[axis] = whole >> 8;
+            sPartFraction[axis] = (whole & 0xFF) << 8;
+            for (column = 0; column < 3; column++) {
+                partMtx->m[axis][column] /= FP_LEDGE_CLOSER;
+            }
+        }
     }
     sPartFractionUsed = TRUE;
     sMegaManPartTag = tag;
     func_80084870_5FC70(0, 6, part, partMtx, D_80210B62_1EBF62);
 }
-
-static bool sOnLedge = FALSE;
 
 // draw_megaman
 RECOMP_PATCH void func_80039FE0_153E0(u8* player) {
@@ -3427,10 +3451,14 @@ RECOMP_PATCH void func_80039FE0_153E0(u8* player) {
     // A wall pulled the third person camera into Mega Man's head: hide the head instead of filling the view with hair.
     bool hideHead = !firstPerson && sFreeCameraActive && sMouseCameraFrames > 0 && sCameraInHead;
 
-    // Hanging from a ledge, and in the hop that ends the climb, his arms go past the view, which showed loose pieces of them.
-    sOnLedge = player[0x8] == 1 && (player[0x9] == 0xD || (sOnLedge && (player[0x9] == 7 || player[0x9] == 8)));
-    if (sOnLedge) {
-        fpParts = 0;
+    // Hanging from a ledge: both whole arms where they really are, holding the edge. None in the hop that ends the climb.
+    if (player[0x8] == 1 && player[0x9] == 0xD) {
+        sLedgeY = sOnLedge ? MAX(sLedgeY, PLAYER_POS_Y(player)) : PLAYER_POS_Y(player);
+        sOnLedge = TRUE;
+        fpParts = FIRST_PERSON_LEDGE_PARTS;
+    } else {
+        sOnLedge = sOnLedge && player[0x8] == 1 && (player[0x9] == 7 || player[0x9] == 8);
+        fpParts = sOnLedge ? 0 : fpParts;
     }
 
     if (PLAYER_COMBAT_STATE(player) == 0) {
@@ -3454,7 +3482,8 @@ RECOMP_PATCH void func_80039FE0_153E0(u8* player) {
                     draw_megaman_part(player, view, part, part, MEGAMAN_PART_GFX_TAG(part));
                 }
             } else if ((fpParts & (1 << part)) && !(sFpProbe && fp_arm_slot(part) >= 0)) {
-                draw_megaman_part(player, &sViewmodelView, part, part, MEGAMAN_VIEWMODEL_GFX_TAG(part));
+                draw_megaman_part(player, sOnLedge ? view : &sViewmodelView, part, part,
+                                  sOnLedge ? MEGAMAN_PART_GFX_TAG(part) : MEGAMAN_VIEWMODEL_GFX_TAG(part));
             }
         }
     }

@@ -448,6 +448,7 @@ static std::atomic<zelda64::EffectLevel> global_illumination_level = zelda64::Ef
 static std::atomic<zelda64::EffectLevel> water_level = zelda64::EffectLevel::Off;
 static std::atomic<zelda64::EffectLevel> bloom_level = zelda64::EffectLevel::Off;
 static std::atomic<zelda64::DepthOfFieldMode> depth_of_field_mode = zelda64::DepthOfFieldMode::Off;
+static std::atomic<zelda64::SolidTreesMode> solid_trees_mode = zelda64::SolidTreesMode::Off;
 
 zelda64::EffectLevel zelda64::get_ambient_occlusion_level() {
     return ambient_occlusion_level.load();
@@ -523,6 +524,17 @@ void zelda64::set_depth_of_field_mode(zelda64::DepthOfFieldMode mode) {
     depth_of_field_mode.store(mode);
     if (graphics_model_handle) {
         graphics_model_handle.DirtyVariable("depth_of_field");
+    }
+}
+
+zelda64::SolidTreesMode zelda64::get_solid_trees_mode() {
+    return solid_trees_mode.load();
+}
+
+void zelda64::set_solid_trees_mode(zelda64::SolidTreesMode mode) {
+    solid_trees_mode.store(mode);
+    if (graphics_model_handle) {
+        graphics_model_handle.DirtyVariable("solid_trees");
     }
 }
 
@@ -881,6 +893,14 @@ public:
                 zelda64::DepthOfFieldMode mode;
                 set_option(mode, in);
                 zelda64::set_depth_of_field_mode(mode);
+            }
+        );
+        constructor.BindFunc("solid_trees",
+            [](Rml::Variant& out) { get_option(zelda64::get_solid_trees_mode(), out); },
+            [](const Rml::Variant& in) {
+                zelda64::SolidTreesMode mode;
+                set_option(mode, in);
+                zelda64::set_solid_trees_mode(mode);
             }
         );
         constructor.BindFunc("rr_manual_value",

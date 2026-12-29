@@ -332,6 +332,7 @@ constexpr float world_up[3] = { 0.0f, -1.0f, 0.0f };
 
 // Matrix tags of patches/tag_helper.h that cast shadows: actors, static actors, bosses, Mega Man and drops.
 constexpr uint32_t shadow_caster_tags = (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5);
+constexpr uint32_t solid_tree_tag = 1u << 15;
 
 // View of the scene: rotation in 3x3 s16 (4.12, one row per view axis) and translation in 3 s32 after them.
 constexpr uint32_t view_matrix = 0x1D4760;
@@ -585,7 +586,8 @@ void zelda64::renderer::RT64Context::send_dl(const OSTask* task) {
     app->state->extended.cameraPosition = position_along_light(camera);
     app->state->extended.viewInterpolated = frame.interpolated;
     app->state->extended.worldUp = rotate_to_view(camera, world_up);
-    app->state->extended.shadowCasterTags = shadow_caster_tags;
+    app->state->extended.shadowCasterTags = shadow_caster_tags | solid_tree_tag;
+    app->state->extended.cloudlessTags = solid_tree_tag; // Each clump of leaves would get darker by its own slope. The flat ones don't get them either.
     app->state->extended.fadingCasterTags = 1 << 4; // Mega Man.
     app->state->extended.fadingCasterStrength = frame.player_shadow_strength;
     app->state->rsp->reset();

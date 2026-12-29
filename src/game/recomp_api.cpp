@@ -78,6 +78,11 @@ extern "C" void recomp_get_shadows(uint8_t* rdram, recomp_context* ctx) {
     _return<s32>(ctx, zelda64::get_contact_shadow_level() != zelda64::EffectLevel::Off ? 1 : 0);
 }
 
+// 1 while the trees are drawn as solid models (graphics menu).
+extern "C" void recomp_get_solid_trees(uint8_t* rdram, recomp_context* ctx) {
+    _return<s32>(ctx, zelda64::get_solid_trees_mode() == zelda64::SolidTreesMode::On ? 1 : 0);
+}
+
 // Mega Man's real shadow fades out when he jumps, in percent (graphics menu).
 extern "C" void recomp_set_player_shadow(uint8_t* rdram, recomp_context* ctx) {
     zelda64::renderer::set_player_shadow_strength(_arg<0, s32>(rdram, ctx) / 100.0f);

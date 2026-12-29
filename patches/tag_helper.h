@@ -16,6 +16,7 @@ extern u32 gCurrGfxTag;
 #define SHADOW_TAG_ID 0xC
 #define SPRITE_TAG_ID 0xD
 #define FIXTURE_TAG_ID 0xE
+#define TREE_TAG_ID 0xF
 
 #define GET_TAG_ID(tag) (tag >> 28)
 #define ADDRESS_TAG(ptr) ((u32) (ptr) & 0x0FFFFFFF)
@@ -31,6 +32,7 @@ extern u32 gCurrGfxTag;
 #define TAG_PROJECTILE(actor) ((u32) (PROJECT_TAG_ID << 28 | (ADDRESS_TAG(actor))))
 #define TAG_EFFECT(actor) ((u32) (EFFECT_TAG_ID << 28 | (ADDRESS_TAG(actor))))
 #define TAG_TERRAIN(x, z) ((u32)(TERRAIN_TAG_ID << 28 | COORD_TAG(x, z)))
+#define TAG_TREE(terrain, index) ((u32)(TREE_TAG_ID << 28 | (((index) & 0xF) << 24) | ((terrain) & 0xFFFFFF))) // of a TAG_TERRAIN
 #define TAG_TERRAIN_XLU(ptr) ((u32) (TERRAIN_XLU_TAG_ID << 28 | ADDRESS_TAG(ptr)))
 #define TAG_SHADOW(actor) ((u32) (SHADOW_TAG_ID << 28 | (ADDRESS_TAG(actor))))
 #define TAG_SPRITE(actor) ((u32) (SPRITE_TAG_ID << 28 | (ADDRESS_TAG(actor))))

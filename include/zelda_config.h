@@ -207,6 +207,21 @@ namespace zelda64 {
     DepthOfFieldMode get_depth_of_field_mode();
     void set_depth_of_field_mode(DepthOfFieldMode mode);
 
+    // Trees with real volume instead of the flat pictures of the original game.
+    enum class SolidTreesMode {
+        Off,
+        On,
+        OptionCount
+    };
+
+    NLOHMANN_JSON_SERIALIZE_ENUM(zelda64::SolidTreesMode, {
+        {zelda64::SolidTreesMode::Off, "Off"},
+        {zelda64::SolidTreesMode::On, "On"}
+    });
+
+    SolidTreesMode get_solid_trees_mode();
+    void set_solid_trees_mode(SolidTreesMode mode);
+
     FirstPersonStrafeMode get_first_person_strafe_mode();
     void set_first_person_strafe_mode(FirstPersonStrafeMode mode);
 

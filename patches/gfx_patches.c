@@ -20,6 +20,7 @@ s32 gDbgWrapMode = 3; // How the world loop is handled: 0 tag offset (+ actors s
 // Called by the us.rev1.toml draw distance hook: scales each area's far plane.
 void debug_log_draw_distance(s32 far, s32 scale);
 void debug_log_frame(bool wrapFrame);
+void terrain_trees_task(u32 tag);
 s32 draw_distance_scale(s32 far) {
     debug_log_draw_distance(far, gDbgDrawScale);
     return far * gDbgDrawScale;
@@ -663,6 +664,7 @@ RECOMP_PATCH void func_800276EC_2AEC(s32 arg0) {
                                     sp14 = D_80193C30_16F030;
                                     //@recomp Basic Tagging, read ID from the padding
                                     recomp_interp(gfxTaskNode->unk14);
+                                    terrain_trees_task(gfxTaskNode->unk14);
                                     gfxTaskNode->func(gfxTaskNode->arg);
                                     gEXPopMatrixGroup(D_801A90F0_1844F0++, G_MTX_MODELVIEW);
                                     gfxTaskNode = gfxTaskNode->next;
@@ -736,7 +738,7 @@ void recomp_interp(u32 id) {
         return;
     }
 
-    if (sTerrainWrapFrame && (GET_TAG_ID(id) == TERRAIN_TAG_ID || GET_TAG_ID(id) == TERRAIN_XLU_TAG_ID)) {
+    if (sTerrainWrapFrame && (GET_TAG_ID(id) == TERRAIN_TAG_ID || GET_TAG_ID(id) == TERRAIN_XLU_TAG_ID || GET_TAG_ID(id) == TREE_TAG_ID)) {
         gEXMatrixGroupSkipAll(D_801A90F0_1844F0++, G_EX_ID_IGNORE, G_EX_PUSH, G_MTX_MODELVIEW, G_EX_EDIT_NONE);
         return;
     }
@@ -746,13 +748,14 @@ void recomp_interp(u32 id) {
         return;
     }
 
-    if (sWrapFrame && GET_TAG_ID(id) != TERRAIN_TAG_ID && GET_TAG_ID(id) != MEGAMAN_TAG_ID) {
+    if (sWrapFrame && GET_TAG_ID(id) != TERRAIN_TAG_ID && GET_TAG_ID(id) != TREE_TAG_ID && GET_TAG_ID(id) != MEGAMAN_TAG_ID) {
         gEXMatrixGroupSkipAll(D_801A90F0_1844F0++, G_EX_ID_IGNORE, G_EX_PUSH, G_MTX_MODELVIEW, G_EX_EDIT_NONE);
         return;
     }
 
     switch (GET_TAG_ID(id)) {
         case TERRAIN_TAG_ID:
+        case TREE_TAG_ID:
             if (skip_terrain_interpolation) {
                 gEXMatrixGroupSkipAll(D_801A90F0_1844F0++, G_EX_ID_IGNORE, G_EX_PUSH, G_MTX_MODELVIEW, G_EX_EDIT_NONE);
             } else {

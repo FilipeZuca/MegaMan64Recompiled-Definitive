@@ -250,6 +250,7 @@ bool save_general_config(const std::filesystem::path& path) {
     config_json["water"] = zelda64::get_water_level();
     config_json["bloom"] = zelda64::get_bloom_level();
     config_json["depth_of_field"] = zelda64::get_depth_of_field_mode();
+    config_json["solid_trees"] = zelda64::get_solid_trees_mode();
     config_json["mouse_camera_fov"] = zelda64::get_mouse_camera_fov();
     config_json["debug_mode"] = zelda64::get_debug_mode_enabled();
 
@@ -283,6 +284,7 @@ void set_general_settings_from_json(const nlohmann::json& config_json) {
     zelda64::set_water_level(from_or_default(config_json, "water", zelda64::EffectLevel::Off));
     zelda64::set_bloom_level(from_or_default(config_json, "bloom", zelda64::EffectLevel::Off));
     zelda64::set_depth_of_field_mode(from_or_default(config_json, "depth_of_field", zelda64::DepthOfFieldMode::Off));
+    zelda64::set_solid_trees_mode(from_or_default(config_json, "solid_trees", zelda64::SolidTreesMode::Off));
     zelda64::set_mouse_camera_fov(from_or_default(config_json, "mouse_camera_fov", 70));
     zelda64::set_debug_mode_enabled(from_or_default(config_json, "debug_mode", false));
 }

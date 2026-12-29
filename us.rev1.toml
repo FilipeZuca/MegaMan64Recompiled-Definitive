@@ -826,6 +826,30 @@ text = """
 	}
 """
 
+#3D trees - one part of a terrain model is about to be drawn; its display lists without the trees (terrain_trees.c)
+[[patches.hook]]
+func = "func_8007E8D4_59CD4"
+before_vram = 0x8007EF7C
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		gpr list1, list2;
+		ctx->r29 = ADD32(ctx->r29, -0x20);
+		MEM_W(0x10, ctx->r29) = ctx->r17;
+		MEM_W(0x14, ctx->r29) = ctx->r18;
+		ctx->r4 = ctx->r16;
+		ctx->r5 = ctx->r22;
+		ctx->r6 = MEM_W(savedCtx.r29, 0x2C);
+		ctx->r7 = ADD32(ctx->r29, 0x10);
+		terrain_trees_begin(rdram, ctx);
+		list1 = MEM_W(0x10, ctx->r29);
+		list2 = MEM_W(0x14, ctx->r29);
+		*ctx = savedCtx;
+		ctx->r17 = list1;
+		ctx->r18 = list2;
+	}
+"""
+
 #Tree wall holes - one part of a terrain model was drawn; fill its canopy gaps (terrain_seams.c)
 [[patches.hook]]
 func = "func_8007E8D4_59CD4"
@@ -837,6 +861,8 @@ text = """
 		ctx->r5 = ctx->r22;
 		ctx->r6 = MEM_W(ctx->r29, 0x2C);
 		terrain_tree_fill(rdram, ctx);
+		*ctx = savedCtx;
+		terrain_trees_end(rdram, ctx);
 		*ctx = savedCtx;
 	}
 """

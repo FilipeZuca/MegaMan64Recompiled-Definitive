@@ -529,7 +529,7 @@
                                 data-checked="depth_of_field"
                                 value="Off"
                                 id="dof_off"
-                                style="nav-up: #bloom_off; nav-down: #apply_button"
+                                style="nav-up: #bloom_off; nav-down: #trees_off"
                             />
                             <label class="config-option__tab-label" for="dof_off">Off</label>
                             <input type="radio"
@@ -539,7 +539,7 @@
                                 data-checked="depth_of_field"
                                 value="Cutscenes"
                                 id="dof_cutscenes"
-                                style="nav-up: #bloom_low; nav-down: #apply_button"
+                                style="nav-up: #bloom_low; nav-down: #trees_on"
                             />
                             <label class="config-option__tab-label" for="dof_cutscenes">Cutscenes</label>
                             <input type="radio"
@@ -549,9 +549,35 @@
                                 data-checked="depth_of_field"
                                 value="Always"
                                 id="dof_always"
-                                style="nav-up: #bloom_high; nav-down: #apply_button"
+                                style="nav-up: #bloom_high; nav-down: #trees_on"
                             />
                             <label class="config-option__tab-label" for="dof_always">Always</label>
+                        </div>
+                    </div>
+
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(15)">
+                        <label class="config-option__title">3D Trees</label>
+                        <div class="config-option__list">
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(15)"
+                                name="solid-trees"
+                                data-checked="solid_trees"
+                                value="Off"
+                                id="trees_off"
+                                style="nav-up: #dof_off; nav-down: #apply_button"
+                            />
+                            <label class="config-option__tab-label" for="trees_off">Off</label>
+                            <input type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(15)"
+                                name="solid-trees"
+                                data-checked="solid_trees"
+                                value="On"
+                                id="trees_on"
+                                style="nav-up: #dof_always; nav-down: #apply_button"
+                            />
+                            <label class="config-option__tab-label" for="trees_on">On</label>
                         </div>
                     </div>
 
@@ -597,7 +623,7 @@
                         Darkens corners, creases and the places where objects meet the ground. Applies immediately. <b>Low</b> stays close to the original look. <b>High</b> is much stronger.
                     </p>
                     <p data-if="cur_config_index == 9">
-                        Characters, enemies and objects cast a shadow with their real shape on the ground and the walls, instead of the round one of the original game. In the air Mega Man keeps the round one, so you can see where you will land. Applies immediately. <b>Low</b> is subtle. <b>High</b> is darker.
+                        Characters, enemies and objects cast a shadow with their real shape on the ground and the walls, instead of the round one of the original game. The 3D trees cast theirs too. In the air Mega Man keeps the round one, so you can see where you will land. Applies immediately. <b>Low</b> is subtle. <b>High</b> is darker.
                     </p>
                     <p data-if="cur_config_index == 10">
                         The shadows of the clouds drift slowly over the ground, the buildings and the characters while you are outdoors. Applies immediately. <b>Low</b> is subtle. <b>High</b> is darker.
@@ -614,6 +640,9 @@
                     <p data-if="cur_config_index == 14">
                         Blurs the background, like the lens of a movie camera. Applies immediately. <b>Cutscenes</b> keeps the focus on the characters in the scene. <b>Always</b> also softens what is very far away while you play, and what is behind your target while you aim.
                     </p>
+                    <p data-if="cur_config_index == 15">
+                        The trees outdoors are solid models instead of flat pictures, with the shape and the colors of the original ones. Applies immediately.
+                    </p>
                 </div>
             </div>
             <div class="config__footer">
@@ -626,7 +655,7 @@
                         data-attrif-disabled="!options_changed"
                         onclick="apply_options"
                         id="apply_button"
-                        style="nav-up:#dof_off"
+                        style="nav-up:#trees_off"
                     >
                         <div class="button__label">Apply<span class="prompt-font-sm">{{gfx_help__apply}}</span></div>
                     </button>
