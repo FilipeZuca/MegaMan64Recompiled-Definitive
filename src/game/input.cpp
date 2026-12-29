@@ -1,6 +1,7 @@
 #include <atomic>
 #include <chrono>
 #include <mutex>
+#include <utility>
 
 #include "ultramodern/ultramodern.hpp"
 #include "recomp.h"
@@ -90,11 +91,11 @@ void queue_if_enabled(SDL_Event* event) {
 }
 
 static std::atomic_bool cursor_enabled = true;
-// Sprint toggled with L3, and when the left stick last went idle (sprint stops after a short pause in movement).
+// Sprint toggled with a controller, and when the left stick last went idle (sprint stops after a short pause in movement).
 static std::atomic_bool sprint_toggled = false;
 static std::chrono::steady_clock::time_point sprint_idle_since{};
 
-// R3 presses for the target focus, consumed by the camera patch.
+// Lock-On presses for the target focus, consumed by the camera patch.
 static std::atomic_int focus_presses = 0;
 
 int recomp::consume_focus_presses() {
@@ -199,24 +200,78 @@ static void track_prompt_style(SDL_Event* event) {
     }
 }
 
-char recomp::get_keyboard_binding_char(recomp::GameInput input) {
-    for (size_t binding = 0; binding < 2; binding++) {
-        recomp::InputField field = recomp::get_input_binding(input, binding, recomp::InputDevice::Keyboard);
-        if (field.input_type == (uint32_t)InputType::Keyboard) {
-            const char* name = SDL_GetScancodeName((SDL_Scancode)field.input_id);
-            if (name != nullptr && name[0] != 0) {
-                return (char)toupper((unsigned char)name[0]);
-            }
+// Name of a key in the letters the legends have (A-Z, 0-9), short enough for a key cap.
+static std::string key_label(SDL_Scancode key) {
+    switch (key) {
+    case SDL_SCANCODE_RETURN:
+    case SDL_SCANCODE_KP_ENTER: return "ENTER";
+    case SDL_SCANCODE_ESCAPE: return "ESC";
+    case SDL_SCANCODE_BACKSPACE: return "BKSP";
+    case SDL_SCANCODE_CAPSLOCK: return "CAPS";
+    case SDL_SCANCODE_DELETE: return "DEL";
+    case SDL_SCANCODE_INSERT: return "INS";
+    case SDL_SCANCODE_PAGEUP: return "PGUP";
+    case SDL_SCANCODE_PAGEDOWN: return "PGDN";
+    case SDL_SCANCODE_LCTRL:
+    case SDL_SCANCODE_RCTRL: return "CTRL";
+    case SDL_SCANCODE_LSHIFT:
+    case SDL_SCANCODE_RSHIFT: return "SHIFT";
+    case SDL_SCANCODE_LALT:
+    case SDL_SCANCODE_RALT: return "ALT";
+    default: break;
+    }
+    std::string name = SDL_GetScancodeName(key), label;
+    if (name.starts_with("Keypad ")) {
+        name.replace(0, 7, "NUM");
+    }
+    for (char c : name) {
+        if (isalnum((unsigned char)c)) {
+            label += (char)toupper((unsigned char)c);
         }
     }
-    return 0;
+    return label;
 }
 
-int recomp::get_controller_binding_button(recomp::GameInput input) {
-    for (size_t binding = 0; binding < 2; binding++) {
-        recomp::InputField field = recomp::get_input_binding(input, binding, recomp::InputDevice::Controller);
+int recomp::get_prompt_binding(recomp::GameInput input, std::string& label) {
+    label.clear();
+    if (input == recomp::GameInput::COUNT) {
+        return -1;
+    }
+    if (recomp::get_prompt_style() == PromptStyle::Keyboard) {
+        // A key before a mouse button, and Tab before other keys: the icons in the game's text show the map as Tab.
+        const recomp::InputField* best = nullptr;
+        for (size_t binding = 0; binding < recomp::bindings_per_input; binding++) {
+            const recomp::InputField& field = recomp::get_input_binding(input, binding, recomp::InputDevice::Keyboard);
+            const bool key = field.input_type == (uint32_t)InputType::Keyboard;
+            if ((key && (best == nullptr || best->input_type != field.input_type || field.input_id == SDL_SCANCODE_TAB)) ||
+                (field.input_type == (uint32_t)InputType::Mouse && best == nullptr)) {
+                best = &field;
+            }
+        }
+        if (best == nullptr) {
+            return -1;
+        }
+        if (best->input_type == (uint32_t)InputType::Keyboard) {
+            label = key_label((SDL_Scancode)best->input_id);
+        } else {
+            label = best->input_id == SDL_BUTTON_LEFT ? "LMB" : best->input_id == SDL_BUTTON_RIGHT ? "RMB" :
+                best->input_id == SDL_BUTTON_MIDDLE ? "MMB" : "MOUSE" + std::to_string(best->input_id);
+        }
+        return 0;
+    }
+    for (size_t binding = 0; binding < recomp::bindings_per_input; binding++) {
+        const recomp::InputField& field = recomp::get_input_binding(input, binding, recomp::InputDevice::Controller);
         if (field.input_type == (uint32_t)InputType::ControllerDigital) {
-            return (int)field.input_id;
+            return field.input_id;
+        }
+        if (field.input_type == (uint32_t)InputType::ControllerAnalog) {
+            switch (abs(field.input_id) - 1) {
+            case SDL_CONTROLLER_AXIS_TRIGGERLEFT: return 15;
+            case SDL_CONTROLLER_AXIS_TRIGGERRIGHT: return 16;
+            case SDL_CONTROLLER_AXIS_RIGHTX:
+            case SDL_CONTROLLER_AXIS_RIGHTY: return SDL_CONTROLLER_BUTTON_RIGHTSTICK;
+            default: return SDL_CONTROLLER_BUTTON_LEFTSTICK;
+            }
         }
     }
     return -1;
@@ -240,12 +295,12 @@ bool recomp::is_dualsense_controller() {
 
 // The game's own text draws N64 button icons (font textures). One small texture pack per device redraws them with
 // that device's buttons (texturas/prompt_glyphs.py); keep the one for the device in use on, the others off.
-// When Definitive Features is Off, disable all prompt packs so the original N64 button icons show.
+// The Classic layout disables all prompt packs so the original N64 button icons show.
 static void sync_prompt_pack() {
     static int applied = -2;
     static const char* const packs[] = { "mm64_prompts_ps", "mm64_prompts_xbox", "mm64_prompts_kb", "mm64_prompts_ps4" };
     int target = -1;
-    if (zelda64::get_definitive_mode() == zelda64::DefinitiveMode::On) {
+    if (zelda64::get_button_layout() == zelda64::ButtonLayout::Modern) {
         int style = (int)recomp::get_prompt_style();
         if (style == 0) {
             target = recomp::is_dualsense_controller() ? 0 : 3;
@@ -288,12 +343,6 @@ bool sdl_event_filter(void* userdata, SDL_Event* event) {
                     set_scanned_input({(uint32_t)InputType::Keyboard, keyevent->keysym.scancode});
                 }
             } else {
-                // C swaps first/third person (fixed key; controllers use L3+R3).
-                if (zelda64::get_definitive_mode() == zelda64::DefinitiveMode::On &&
-                    keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_C && mouse_camera_cursor_locked &&
-                    !recompui::is_context_capturing_input()) {
-                    zelda64::toggle_mouse_camera_perspective();
-                }
                 // F8 turns the HD texture pack on/off live, to compare (same as the switch in the mods menu).
                 if (keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_F8) {
                     const std::string pack = "mm64_hd_textures";
@@ -306,11 +355,6 @@ bool sdl_event_filter(void* userdata, SDL_Event* event) {
                 if (keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_F5 && zelda64::get_debug_mode_enabled() &&
                     !recompui::is_context_capturing_input()) {
                     zelda64::repeat_stage();
-                }
-                // F locks on to an enemy, like R3 (fixed key).
-                if (zelda64::get_definitive_mode() == zelda64::DefinitiveMode::On &&
-                    keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_F && !recompui::is_context_capturing_input()) {
-                    focus_presses++;
                 }
                 if (!should_override_keystate(keyevent->keysym.scancode, static_cast<SDL_Keymod>(keyevent->keysym.mod))) {
                     queue_if_enabled(event);
@@ -412,35 +456,6 @@ bool sdl_event_filter(void* userdata, SDL_Event* event) {
                 set_scanned_input({(uint32_t)InputType::ControllerDigital, button_event->button});
             }
         } else {
-            // L3+R3 swaps first and third person, like the mouse camera's middle click. R3 alone is lock-on (C-Right).
-            SDL_GameControllerButton pressed = (SDL_GameControllerButton)event->cbutton.button;
-            if (zelda64::get_definitive_mode() == zelda64::DefinitiveMode::On &&
-                (pressed == SDL_CONTROLLER_BUTTON_RIGHTSTICK || pressed == SDL_CONTROLLER_BUTTON_LEFTSTICK) &&
-                !recomp::game_input_disabled() && ultramodern::is_game_started()) {
-                SDL_GameController* pad = SDL_GameControllerFromInstanceID(event->cbutton.which);
-                SDL_GameControllerButton other = pressed == SDL_CONTROLLER_BUTTON_RIGHTSTICK ? SDL_CONTROLLER_BUTTON_LEFTSTICK : SDL_CONTROLLER_BUTTON_RIGHTSTICK;
-                // Only a real chord: both sticks clicked within a short time. A stick that has been held (or reads as
-                // held) for a while doesn't count, otherwise clicking L3 to sprint through a door could swap the view.
-                static std::chrono::steady_clock::time_point stick_press_time[2];
-                constexpr auto chord_window = std::chrono::milliseconds(250);
-                auto now = std::chrono::steady_clock::now();
-                size_t self_index = pressed == SDL_CONTROLLER_BUTTON_RIGHTSTICK ? 1 : 0;
-                stick_press_time[self_index] = now;
-                if (pad != nullptr && SDL_GameControllerGetButton(pad, other) && now - stick_press_time[1 - self_index] < chord_window) {
-                    stick_press_time[0] = stick_press_time[1] = {};
-                    zelda64::toggle_mouse_camera_perspective();
-                    // The L3 half of the chord already started a sprint, cancel it.
-                    sprint_toggled = false;
-                } else if (pressed == SDL_CONTROLLER_BUTTON_RIGHTSTICK) {
-                    // R3 alone: target focus (Souls-like lock-on camera), handled by the camera patch.
-                    focus_presses++;
-                } else if (pressed == SDL_CONTROLLER_BUTTON_LEFTSTICK) {
-                    // L3 starts sprinting. It stops when Mega Man stops (stick released, or the game reports he is no
-                    // longer walking), and L3 has to be clicked again.
-                    sprint_toggled = true;
-                    sprint_idle_since = {};
-                }
-            }
             queue_if_enabled(event);
         }
         break;
@@ -546,6 +561,75 @@ bool sdl_event_filter(void* userdata, SDL_Event* event) {
     return false;
 }
 
+// Whether one of the gameplay switches with a button of its own is on: the Classic layout has no button for them.
+static bool action_enabled(zelda64::GameplayFeature feature) {
+    const uint32_t needed = feature | zelda64::FeatureModernLayout;
+    return (zelda64::get_gameplay_features() & needed) == needed;
+}
+
+static bool input_down(recomp::GameInput input, recomp::InputDevice device) {
+    for (size_t i = 0; i < recomp::bindings_per_input; i++) {
+        if (recomp::get_input_digital(recomp::get_input_binding(input, i, device))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Sprint, Lock-On and Swap View have no N64 button: acted on here, on the press.
+static void update_action_inputs() {
+    using recomp::GameInput;
+    using recomp::InputDevice;
+    static std::array<std::array<bool, (size_t)InputDevice::COUNT>, (size_t)GameInput::COUNT> was_down{};
+    auto pressed = [](GameInput input, InputDevice device) {
+        bool down = input_down(input, device);
+        bool was = std::exchange(was_down[(size_t)input][(size_t)device], down);
+        return down && !was;
+    };
+    // Read before the check below, so a button still held when a menu closes is not taken for a new press.
+    const bool sprint = pressed(GameInput::SPRINT, InputDevice::Controller);
+    const bool pad_lock_on = pressed(GameInput::LOCK_ON, InputDevice::Controller);
+    const bool key_lock_on = pressed(GameInput::LOCK_ON, InputDevice::Keyboard);
+    const bool pad_swap = pressed(GameInput::SWAP_VIEW, InputDevice::Controller);
+    const bool key_swap = pressed(GameInput::SWAP_VIEW, InputDevice::Keyboard);
+    if (zelda64::get_button_layout() != zelda64::ButtonLayout::Modern || recomp::game_input_disabled() ||
+        !ultramodern::is_game_started()) {
+        return;
+    }
+
+    // Sprint and Lock-On clicked together on a controller (L3 + R3) swap the view as well. Only a real chord: a button
+    // that has been held (or reads as held) for a while doesn't count, otherwise clicking L3 to sprint through a door
+    // could swap the view.
+    static std::chrono::steady_clock::time_point sprint_time, lock_on_time;
+    constexpr auto chord_window = std::chrono::milliseconds(250);
+    const auto now = std::chrono::steady_clock::now();
+    if (sprint) {
+        sprint_time = now;
+    }
+    if (pad_lock_on) {
+        lock_on_time = now;
+    }
+    const bool chord = (sprint || pad_lock_on) && now - sprint_time < chord_window && now - lock_on_time < chord_window &&
+        input_down(GameInput::SPRINT, InputDevice::Controller) && input_down(GameInput::LOCK_ON, InputDevice::Controller);
+    if (chord) {
+        sprint_time = lock_on_time = {};
+        // The sprint half of the chord may have started a sprint already, cancel it.
+        sprint_toggled = false;
+    } else if (sprint) {
+        // It stops when Mega Man stops (stick released, or the game reports he is no longer walking), and the button
+        // has to be pressed again.
+        sprint_toggled = true;
+        sprint_idle_since = {};
+    }
+    if ((key_lock_on || (pad_lock_on && !chord)) && action_enabled(zelda64::FeatureAim)) {
+        // Target focus (Souls-like lock-on camera), handled by the camera patch.
+        focus_presses++;
+    }
+    if (chord || pad_swap || key_swap) {
+        zelda64::toggle_mouse_camera_perspective();
+    }
+}
+
 void recomp::handle_events() {
     SDL_Event cur_event;
     static bool started = false;
@@ -566,6 +650,7 @@ void recomp::handle_events() {
         SDL_ShowCursor(cursor_visible ? SDL_ENABLE : SDL_DISABLE);
         SDL_SetRelativeMouseMode(cursor_locked ? SDL_TRUE : SDL_FALSE);
     }
+    update_action_inputs();
 
     if (!started && ultramodern::is_game_started()) {
         started = true;
@@ -654,11 +739,24 @@ const recomp::DefaultN64Mappings recomp::default_n64_keyboard_mappings = {
     },
     .camera_distance = {
         {.input_type = (uint32_t)InputType::Keyboard, .input_id = SDL_SCANCODE_V}
+    },
+    // Held, unlike on a controller
+    .sprint = {
+        {.input_type = (uint32_t)InputType::Keyboard, .input_id = SDL_SCANCODE_LSHIFT}
+    },
+    .aim = {
+        {.input_type = (uint32_t)InputType::Mouse, .input_id = SDL_BUTTON_RIGHT}
+    },
+    .lock_on = {
+        {.input_type = (uint32_t)InputType::Keyboard, .input_id = SDL_SCANCODE_F}
+    },
+    .swap_view = {
+        {.input_type = (uint32_t)InputType::Keyboard, .input_id = SDL_SCANCODE_C}
     }
 };
 
-// DualSense layout (Circle confirms / Cross goes back in menus: modern_pad in patches/mouse_camera.c). The right stick (camera), L2 (aim) and L3+R3 (first/third person) are read directly in
-// consume_mouse_camera_deltas, get_mouse_camera_aim_held and the controller event handler, so they are not bound here.
+// DualSense layout (Circle confirms / Cross goes back in menus: modern_pad in patches/mouse_camera.c). The right stick
+// (camera) is read directly in consume_mouse_camera_deltas, so it is not bound here.
 const recomp::DefaultN64Mappings recomp::default_n64_controller_mappings = {
     // Cross: jump
     .a = {
@@ -687,7 +785,7 @@ const recomp::DefaultN64Mappings recomp::default_n64_controller_mappings = {
     .c_left = {
         {.input_type = (uint32_t)InputType::ControllerDigital, .input_id = SDL_CONTROLLER_BUTTON_RIGHTSHOULDER},
     },
-    // The game's own lock-on/look stops Mega Man and blocks jumping; R3 focus (read directly) replaces it
+    // The game's own lock-on/look stops Mega Man and blocks jumping; Lock-On below replaces it
     .c_right = {
     },
     // Triangle: select
@@ -736,6 +834,21 @@ const recomp::DefaultN64Mappings recomp::default_n64_controller_mappings = {
     // Create (Share): cycle the third person camera distance.
     .camera_distance = {
         {.input_type = (uint32_t)InputType::ControllerDigital, .input_id = SDL_CONTROLLER_BUTTON_BACK},
+    },
+    // L3, pressed once
+    .sprint = {
+        {.input_type = (uint32_t)InputType::ControllerDigital, .input_id = SDL_CONTROLLER_BUTTON_LEFTSTICK},
+    },
+    // L2
+    .aim = {
+        {.input_type = (uint32_t)InputType::ControllerAnalog, .input_id = SDL_CONTROLLER_AXIS_TRIGGERLEFT + 1},
+    },
+    // R3
+    .lock_on = {
+        {.input_type = (uint32_t)InputType::ControllerDigital, .input_id = SDL_CONTROLLER_BUTTON_RIGHTSTICK},
+    },
+    // Sprint and Lock-On together (L3 + R3) do it, see update_action_inputs.
+    .swap_view = {
     }
 };
 
@@ -866,7 +979,7 @@ bool mouse_button_state(int32_t input_id) {
 }
 
 bool recomp::keyboard_bindings_use_mouse() {
-    for (size_t input = 0; input < recomp::get_num_inputs(); input++) {
+    for (size_t input = 0; input < (size_t)recomp::GameInput::TOGGLE_MENU; input++) {
         for (size_t binding = 0; binding < recomp::bindings_per_input; binding++) {
             if (recomp::get_input_binding((recomp::GameInput)input, binding, recomp::InputDevice::Keyboard).input_type == (uint32_t)InputType::Mouse) {
                 return true;
@@ -877,7 +990,7 @@ bool recomp::keyboard_bindings_use_mouse() {
 }
 
 // Strongest value of a controller axis across all connected controllers, in [-1, 1].
-// shortcut: reads the stick and triggers directly instead of through a rebindable input, add GameInputs if users ask to remap camera/aim.
+// shortcut: reads the camera stick directly instead of through a rebindable input, add GameInputs if users ask to remap it.
 static float controller_axis(SDL_GameControllerAxis axis) {
     float ret = 0.0f;
     std::lock_guard lock{ InputState.cur_controllers_mutex };
@@ -890,14 +1003,22 @@ static float controller_axis(SDL_GameControllerAxis axis) {
     return std::clamp(ret, -1.0f, 1.0f);
 }
 
-// Called once per game frame from poll_inputs: stops sprinting once the left stick has rested for a moment.
+// Called once per game frame from poll_inputs: stops sprinting once the movement stick has rested for a moment.
 static void update_sprint_idle() {
     constexpr auto idle_timeout = std::chrono::milliseconds(150);
     if (!sprint_toggled) {
         return;
     }
-    float lx = controller_axis(SDL_CONTROLLER_AXIS_LEFTX);
-    float ly = controller_axis(SDL_CONTROLLER_AXIS_LEFTY);
+    auto axis = [](recomp::GameInput positive, recomp::GameInput negative) {
+        float ret = 0.0f;
+        for (size_t i = 0; i < recomp::bindings_per_input; i++) {
+            ret += recomp::get_input_analog(recomp::get_input_binding(positive, i, recomp::InputDevice::Controller)) -
+                recomp::get_input_analog(recomp::get_input_binding(negative, i, recomp::InputDevice::Controller));
+        }
+        return ret;
+    };
+    float lx = axis(recomp::GameInput::X_AXIS_POS, recomp::GameInput::X_AXIS_NEG);
+    float ly = axis(recomp::GameInput::Y_AXIS_POS, recomp::GameInput::Y_AXIS_NEG);
     auto now = std::chrono::steady_clock::now();
     if (lx * lx + ly * ly > 0.2f * 0.2f) {
         sprint_idle_since = {};
@@ -913,12 +1034,8 @@ static std::atomic_int camera_distance_presses = 0;
 static bool camera_distance_was_down = false;
 
 static void update_camera_distance_input() {
-    bool down = false;
-    for (size_t i = 0; i < recomp::bindings_per_input; i++) {
-        for (recomp::InputDevice device : { recomp::InputDevice::Controller, recomp::InputDevice::Keyboard }) {
-            down |= recomp::get_input_digital(recomp::get_input_binding(recomp::GameInput::CAMERA_DISTANCE, i, device));
-        }
-    }
+    bool down = input_down(recomp::GameInput::CAMERA_DISTANCE, recomp::InputDevice::Controller) ||
+        input_down(recomp::GameInput::CAMERA_DISTANCE, recomp::InputDevice::Keyboard);
     if (down && !camera_distance_was_down && !recomp::game_input_disabled()) {
         camera_distance_presses++;
     }
@@ -934,22 +1051,18 @@ void recomp::stop_sprint() {
 }
 
 bool recomp::get_sprint_held() {
-    // Left Shift sprints while held (fixed key, like C for the view swap).
-    bool shift = recomp::get_input_digital(recomp::InputField{(uint32_t)InputType::Keyboard, SDL_SCANCODE_LSHIFT});
-    return (sprint_toggled || shift) && !recomp::game_input_disabled();
+    return (sprint_toggled || input_down(recomp::GameInput::SPRINT, recomp::InputDevice::Keyboard)) &&
+        action_enabled(zelda64::FeatureSprint) && !recomp::game_input_disabled();
 }
 
 bool recomp::get_mouse_camera_aim_held() {
     zelda64::MouseCameraMode mode = zelda64::get_mouse_camera_mode();
-    if (mode == zelda64::MouseCameraMode::Off || recomp::game_input_disabled()) {
+    if (mode == zelda64::MouseCameraMode::Off || !action_enabled(zelda64::FeatureAim) || recomp::game_input_disabled()) {
         return false;
     }
-    // L2 aims: over the shoulder in third person, zoomed in first person.
-    if (controller_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT) > axis_threshold) {
-        return true;
-    }
-    // Right mouse button: aim, like L2.
-    return mouse_button_state(SDL_BUTTON_RIGHT);
+    // Over the shoulder in third person, zoomed in first person.
+    return input_down(recomp::GameInput::AIM, recomp::InputDevice::Controller) ||
+        input_down(recomp::GameInput::AIM, recomp::InputDevice::Keyboard);
 }
 
 bool recomp::get_mouse_camera_special_tap() {

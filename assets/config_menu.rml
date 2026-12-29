@@ -36,7 +36,7 @@
 			<div class="centered-page" data-model="nav_help_model" data-class-see-game="see_game" onclick="close_config_menu_backdrop">
 				<div class="centered-page__modal">
 					<tabset class="tabs" id="config_tabset">
-						<tab class="tab" autofocus id="tab_general">
+						<tab class="tab" autofocus id="tab_general" style="nav-down: #rumble_strength_input">
 							<div>General</div>
 							<div class="tab__indicator"></div>
 						</tab>

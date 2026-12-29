@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <atomic>
 
@@ -62,6 +63,12 @@ recomp::GameInput recomp::get_input_from_enum_name(const std::string_view enum_n
     return static_cast<recomp::GameInput>(find_it - input_enum_names.begin());
 }
 
+recomp::GameInput recomp::get_input_from_n64_button(uint16_t button) {
+    auto find_it = std::find(n64_button_values.begin(), n64_button_values.end(), button);
+    return find_it == n64_button_values.end() ? recomp::GameInput::COUNT :
+        static_cast<recomp::GameInput>((size_t)GameInput::N64_BUTTON_START + (find_it - n64_button_values.begin()));
+}
+
 // Due to an RmlUi limitation this can't be const. Ideally it would return a const reference or even just a straight up copy.
 recomp::InputField& recomp::get_input_binding(GameInput input, size_t binding_index, recomp::InputDevice device) {
     input_mapping_array& device_mappings = (device == recomp::InputDevice::Controller) ?  controller_input_mappings : keyboard_input_mappings;
@@ -95,16 +102,14 @@ bool recomp::get_n64_input(int controller_num, uint16_t* buttons_out, float* x_o
     }
 
     if (!recomp::game_input_disabled()) {
-        const bool definitive = (zelda64::get_definitive_mode() == zelda64::DefinitiveMode::On);
-
-        if (definitive) {
+        if (zelda64::get_button_layout() == zelda64::ButtonLayout::Modern) {
             for (size_t i = 0; i < n64_button_values.size(); i++) {
                 size_t input_index = (size_t)GameInput::N64_BUTTON_START + i;
                 cur_buttons |= recomp::get_input_digital(keyboard_input_mappings[input_index]) ? n64_button_values[i] : 0;
                 cur_buttons |= recomp::get_input_digital(controller_input_mappings[input_index]) ? n64_button_values[i] : 0;
             }
         } else {
-            // Classic mode (Definitive Features Off): map controller and keyboard directly to the original Mega Man 64 / Legends
+            // Classic layout: map controller and keyboard directly to the original Mega Man 64 / Legends
             // button layout without overwriting the user's saved modern bindings in controls.json.
             auto kb_key = [](SDL_Scancode sc) {
                 return recomp::get_input_digital(recomp::InputField{ 1u, (int32_t)sc });
@@ -133,6 +138,8 @@ bool recomp::get_n64_input(int controller_num, uint16_t* buttons_out, float* x_o
 
             // Controller classic bindings: Cross=A (Jump), Square/R2=B (Buster), Circle=C-Down (Interact), Triangle=C-Left (Special),
             // L1=L (Turn/Strafe L), R1=R (Turn/Strafe R), L2/L3=Z (Lock-on modifier with R1), R3=C-Right (Look/Lock), Share=C-Up (Map).
+            // The right stick doubles as C-Right and C-Up, unless it moves the modern camera.
+            const bool stick_buttons = zelda64::get_mouse_camera_mode() == zelda64::MouseCameraMode::Off;
             if (pad_btn(SDL_CONTROLLER_BUTTON_A) || kb_key(SDL_SCANCODE_SPACE)) cur_buttons |= bit_a;
             if (pad_btn(SDL_CONTROLLER_BUTTON_X) || pad_axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT + 1) ||
                 kb_key(SDL_SCANCODE_LSHIFT) || kb_key(SDL_SCANCODE_J)) cur_buttons |= bit_b;
@@ -142,9 +149,9 @@ bool recomp::get_n64_input(int controller_num, uint16_t* buttons_out, float* x_o
             if (pad_btn(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) || kb_key(SDL_SCANCODE_F)) cur_buttons |= bit_r;
             if (pad_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT + 1) || pad_btn(SDL_CONTROLLER_BUTTON_LEFTSTICK) ||
                 kb_key(SDL_SCANCODE_LCTRL)) cur_buttons |= bit_z;
-            if (pad_btn(SDL_CONTROLLER_BUTTON_RIGHTSTICK) || pad_axis(SDL_CONTROLLER_AXIS_RIGHTX + 1) ||
+            if (pad_btn(SDL_CONTROLLER_BUTTON_RIGHTSTICK) || (stick_buttons && pad_axis(SDL_CONTROLLER_AXIS_RIGHTX + 1)) ||
                 kb_key(SDL_SCANCODE_L)) cur_buttons |= bit_c_right;
-            if (pad_btn(SDL_CONTROLLER_BUTTON_BACK) || pad_axis(-(SDL_CONTROLLER_AXIS_RIGHTY + 1)) ||
+            if (pad_btn(SDL_CONTROLLER_BUTTON_BACK) || (stick_buttons && pad_axis(-(SDL_CONTROLLER_AXIS_RIGHTY + 1))) ||
                 kb_key(SDL_SCANCODE_TAB) || kb_key(SDL_SCANCODE_M) || kb_key(SDL_SCANCODE_I)) cur_buttons |= bit_c_up;
             if (pad_btn(SDL_CONTROLLER_BUTTON_START) || kb_key(SDL_SCANCODE_RETURN)) cur_buttons |= bit_start;
             if (pad_btn(SDL_CONTROLLER_BUTTON_DPAD_UP) || kb_key(SDL_SCANCODE_UP)) cur_buttons |= bit_du;

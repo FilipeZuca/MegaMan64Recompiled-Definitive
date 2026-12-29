@@ -5,7 +5,7 @@
         <form class="config__form" id="conf-general__form">
             <div class="config__hz-wrapper" id="conf-general__hz-wrapper">
                 <!-- Options -->
-                <div class="config__wrapper" data-event-mouseout="set_cur_config_index(-1)" id="conf-general__wrapper">
+                <div class="config__wrapper" data-event-mouseout="set_cur_config_index(-1)" id="conf-general__wrapper" style="height: 100%; overflow-y: auto">
                     <!-- rumble strength -->
                     <div class="config-option" data-event-mouseover="set_cur_config_index(1)">
                         <label class="config-option__title">Rumble Strength</label>
@@ -19,7 +19,7 @@
                                 type="range"
                                 min="0"
                                 max="100"
-                                style="flex: 1; margin: 0dp;"
+                                style="flex: 1; margin: 0dp; nav-up: #tab_general"
                                 data-value="rumble_strength"
                             />
                         </div>
@@ -56,7 +56,7 @@
                                 data-checked="background_input_mode"
                                 value="On"
                                 id="bg_input_enabled"
-                                style="nav-up: #joystick_deadzone_input; nav-down: #definitive_mode_on"
+                                style="nav-up: #joystick_deadzone_input; nav-down: #gameplay_preset_modern"
                             />
                             <label class="config-option__tab-label" for="bg_input_enabled">On</label>
 
@@ -68,81 +68,260 @@
                                 data-checked="background_input_mode"
                                 value="Off"
                                 id="bg_input_disabled"
-                                style="nav-up: #joystick_deadzone_input; nav-down: #definitive_mode_off"
+                                style="nav-up: #joystick_deadzone_input; nav-down: #gameplay_preset_original"
                             />
                             <label class="config-option__tab-label" for="bg_input_disabled">Off</label>
                         </div>
                     </div>
 
-                    <!-- definitive features (classic mode) -->
+                    <!-- gameplay preset -->
                     <div class="config-option" data-event-mouseover="set_cur_config_index(14)">
-                        <label class="config-option__title">Definitive Features</label>
+                        <label class="config-option__title">Gameplay</label>
                         <div class="config-option__list">
                             <input
                                 type="radio"
                                 data-event-blur="set_cur_config_index(-1)"
                                 data-event-focus="set_cur_config_index(14)"
-                                name="definitive_mode"
-                                data-checked="definitive_mode"
-                                value="On"
-                                id="definitive_mode_on"
-                                style="nav-up: #bg_input_enabled; nav-down: #mouse_camera_mode_off"
+                                name="gameplay_preset"
+                                data-checked="gameplay_preset"
+                                value="Modern"
+                                id="gameplay_preset_modern"
                             />
-                            <label class="config-option__tab-label" for="definitive_mode_on">On</label>
+                            <label class="config-option__tab-label" for="gameplay_preset_modern">Modern</label>
 
                             <input
                                 type="radio"
                                 data-event-blur="set_cur_config_index(-1)"
                                 data-event-focus="set_cur_config_index(14)"
-                                name="definitive_mode"
-                                data-checked="definitive_mode"
-                                value="Off"
-                                id="definitive_mode_off"
-                                style="nav-up: #bg_input_disabled; nav-down: #mouse_camera_mode_third"
+                                name="gameplay_preset"
+                                data-checked="gameplay_preset"
+                                value="Original"
+                                id="gameplay_preset_original"
                             />
-                            <label class="config-option__tab-label" for="definitive_mode_off">Off</label>
+                            <label class="config-option__tab-label" for="gameplay_preset_original">Original</label>
+
+                            <input
+                                type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(14)"
+                                name="gameplay_preset"
+                                data-checked="gameplay_preset"
+                                value="Custom"
+                                id="gameplay_preset_custom"
+                            />
+                            <label class="config-option__tab-label" for="gameplay_preset_custom">Custom</label>
                         </div>
                     </div>
 
-                    <!-- mouse camera -->
+                    <!-- movement -->
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(19)">
+                        <label class="config-option__title">Movement</label>
+                        <div class="config-option__list">
+                            <input
+                                type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(19)"
+                                name="gameplay_movement"
+                                data-checked="gameplay_movement"
+                                value="Modern"
+                                id="gameplay_movement_modern"
+                                data-attr-style="button_layout == 'Modern' ? 'nav-down: #gameplay_sprint_on' : (gameplay_movement == 'Modern' ? 'nav-down: #gameplay_aim_on' : 'nav-down: #gameplay_item_magnet_on')"
+                            />
+                            <label class="config-option__tab-label" for="gameplay_movement_modern">Modern</label>
+
+                            <input
+                                type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(19)"
+                                name="gameplay_movement"
+                                data-checked="gameplay_movement"
+                                value="Original"
+                                id="gameplay_movement_original"
+                                data-attr-style="button_layout == 'Modern' ? 'nav-down: #gameplay_sprint_off' : (gameplay_movement == 'Modern' ? 'nav-down: #gameplay_aim_off' : 'nav-down: #gameplay_item_magnet_off')"
+                            />
+                            <label class="config-option__tab-label" for="gameplay_movement_original">Original</label>
+                        </div>
+                    </div>
+
+                    <!-- gameplay switches -->
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(15)">
+                        <label class="config-option__title">Sprint</label>
+                        <div class="config-option__list">
+                            <input
+                                type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(15)"
+                                name="gameplay_sprint"
+                                data-checked="gameplay_sprint"
+                                value="On"
+                                id="gameplay_sprint_on"
+                                data-attrif-disabled="button_layout == 'Classic'"
+                            />
+                            <label class="config-option__tab-label" for="gameplay_sprint_on">On</label>
+
+                            <input
+                                type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(15)"
+                                name="gameplay_sprint"
+                                data-checked="gameplay_sprint"
+                                value="Off"
+                                id="gameplay_sprint_off"
+                                data-attrif-disabled="button_layout == 'Classic'"
+                            />
+                            <label class="config-option__tab-label" for="gameplay_sprint_off">Off</label>
+                        </div>
+                    </div>
+
+                    <!-- dodge -->
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(16)">
+                        <label class="config-option__title">Dodge</label>
+                        <div class="config-option__list">
+                            <input
+                                type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(16)"
+                                name="gameplay_dodge"
+                                data-checked="gameplay_dodge"
+                                value="On"
+                                id="gameplay_dodge_on"
+                                data-attrif-disabled="button_layout == 'Classic'"
+                            />
+                            <label class="config-option__tab-label" for="gameplay_dodge_on">On</label>
+
+                            <input
+                                type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(16)"
+                                name="gameplay_dodge"
+                                data-checked="gameplay_dodge"
+                                value="Off"
+                                id="gameplay_dodge_off"
+                                data-attrif-disabled="button_layout == 'Classic'"
+                            />
+                            <label class="config-option__tab-label" for="gameplay_dodge_off">Off</label>
+                        </div>
+                    </div>
+
+                    <!-- aim and lock-on -->
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(17)">
+                        <label class="config-option__title">Aim &amp; Lock-On</label>
+                        <div class="config-option__list">
+                            <input
+                                type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(17)"
+                                name="gameplay_aim"
+                                data-checked="gameplay_aim"
+                                value="On"
+                                id="gameplay_aim_on"
+                                data-attrif-disabled="gameplay_movement == 'Original'"
+                            />
+                            <label class="config-option__tab-label" for="gameplay_aim_on">On</label>
+
+                            <input
+                                type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(17)"
+                                name="gameplay_aim"
+                                data-checked="gameplay_aim"
+                                value="Off"
+                                id="gameplay_aim_off"
+                                data-attrif-disabled="gameplay_movement == 'Original'"
+                            />
+                            <label class="config-option__tab-label" for="gameplay_aim_off">Off</label>
+                        </div>
+                    </div>
+
+                    <!-- item magnet -->
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(18)">
+                        <label class="config-option__title">Item Magnet</label>
+                        <div class="config-option__list">
+                            <input
+                                type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(18)"
+                                name="gameplay_item_magnet"
+                                data-checked="gameplay_item_magnet"
+                                value="On"
+                                id="gameplay_item_magnet_on"
+                                data-attr-style="gameplay_movement == 'Modern' ? 'nav-up: #gameplay_aim_on; nav-down: #button_layout_modern' : (button_layout == 'Modern' ? 'nav-up: #gameplay_dodge_on; nav-down: #button_layout_modern' : 'nav-up: #gameplay_movement_modern; nav-down: #button_layout_modern')"
+                            />
+                            <label class="config-option__tab-label" for="gameplay_item_magnet_on">On</label>
+
+                            <input
+                                type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(18)"
+                                name="gameplay_item_magnet"
+                                data-checked="gameplay_item_magnet"
+                                value="Off"
+                                id="gameplay_item_magnet_off"
+                                data-attr-style="gameplay_movement == 'Modern' ? 'nav-up: #gameplay_aim_off; nav-down: #button_layout_classic' : (button_layout == 'Modern' ? 'nav-up: #gameplay_dodge_off; nav-down: #button_layout_classic' : 'nav-up: #gameplay_movement_original; nav-down: #button_layout_classic')"
+                            />
+                            <label class="config-option__tab-label" for="gameplay_item_magnet_off">Off</label>
+                        </div>
+                    </div>
+
+                    <!-- button layout -->
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(20)">
+                        <label class="config-option__title">Button Layout</label>
+                        <div class="config-option__list">
+                            <input
+                                type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(20)"
+                                name="button_layout"
+                                data-checked="button_layout"
+                                value="Modern"
+                                id="button_layout_modern"
+                                data-attr-style="gameplay_movement == 'Modern' ? 'nav-up: #gameplay_item_magnet_on; nav-down: #camera_view_third' : 'nav-up: #gameplay_item_magnet_on; nav-down: #mouse_sensitivity_input'"
+                            />
+                            <label class="config-option__tab-label" for="button_layout_modern">Modern</label>
+
+                            <input
+                                type="radio"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(20)"
+                                name="button_layout"
+                                data-checked="button_layout"
+                                value="Classic"
+                                id="button_layout_classic"
+                                data-attr-style="gameplay_movement == 'Modern' ? 'nav-up: #gameplay_item_magnet_off; nav-down: #camera_view_first' : 'nav-up: #gameplay_item_magnet_off; nav-down: #mouse_sensitivity_input'"
+                            />
+                            <label class="config-option__tab-label" for="button_layout_classic">Classic</label>
+                        </div>
+                    </div>
+
+                    <!-- camera view -->
                     <div class="config-option" data-event-mouseover="set_cur_config_index(10)">
-                        <label class="config-option__title">Modern Camera</label>
+                        <label class="config-option__title">Camera View</label>
                         <div class="config-option__list">
                             <input
                                 type="radio"
                                 data-event-blur="set_cur_config_index(-1)"
                                 data-event-focus="set_cur_config_index(10)"
-                                name="mouse_camera_mode"
-                                data-checked="mouse_camera_mode"
-                                value="Off"
-                                id="mouse_camera_mode_off"
-                                style="nav-up: #definitive_mode_on; nav-down: #mouse_sensitivity_input"
-                            />
-                            <label class="config-option__tab-label" for="mouse_camera_mode_off">Off</label>
-
-                            <input
-                                type="radio"
-                                data-event-blur="set_cur_config_index(-1)"
-                                data-event-focus="set_cur_config_index(10)"
-                                name="mouse_camera_mode"
-                                data-checked="mouse_camera_mode"
+                                name="camera_view"
+                                data-checked="camera_view"
                                 value="ThirdPerson"
-                                id="mouse_camera_mode_third"
-                                style="nav-up: #definitive_mode_on; nav-down: #mouse_sensitivity_input"
+                                id="camera_view_third"
+                                data-attrif-disabled="gameplay_movement == 'Original'"
+                                style="nav-up: #button_layout_modern; nav-down: #mouse_sensitivity_input"
                             />
-                            <label class="config-option__tab-label" for="mouse_camera_mode_third">Third Person</label>
+                            <label class="config-option__tab-label" for="camera_view_third">Third Person</label>
 
                             <input
                                 type="radio"
                                 data-event-blur="set_cur_config_index(-1)"
                                 data-event-focus="set_cur_config_index(10)"
-                                name="mouse_camera_mode"
-                                data-checked="mouse_camera_mode"
+                                name="camera_view"
+                                data-checked="camera_view"
                                 value="FirstPerson"
-                                id="mouse_camera_mode_first"
-                                style="nav-up: #definitive_mode_off; nav-down: #mouse_sensitivity_input"
+                                id="camera_view_first"
+                                data-attrif-disabled="gameplay_movement == 'Original'"
+                                style="nav-up: #button_layout_classic; nav-down: #mouse_sensitivity_input"
                             />
-                            <label class="config-option__tab-label" for="mouse_camera_mode_first">First Person</label>
+                            <label class="config-option__tab-label" for="camera_view_first">First Person</label>
                         </div>
                     </div>
 
@@ -159,7 +338,7 @@
                                 type="range"
                                 min="0"
                                 max="100"
-                                style="flex: 1; margin: 0dp; nav-up: #mouse_camera_mode_off; nav-down: #mouse_camera_fov_input"
+                                data-attr-style="gameplay_movement == 'Modern' ? 'flex: 1; margin: 0dp; nav-up: #camera_view_third; nav-down: #mouse_camera_fov_input' : 'flex: 1; margin: 0dp; nav-up: #button_layout_modern; nav-down: #mouse_camera_fov_input'"
                                 data-value="mouse_sensitivity"
                             />
                         </div>
@@ -226,7 +405,7 @@
                                 data-checked="first_person_fog_mode"
                                 value="Off"
                                 id="first_person_fog_mode_off"
-                                style="nav-up: #first_person_strafe_mode_on"
+                                style="nav-up: #first_person_strafe_mode_on; nav-down: none"
                             />
                             <label class="config-option__tab-label" for="first_person_fog_mode_off">Off</label>
 
@@ -238,7 +417,7 @@
                                 data-checked="first_person_fog_mode"
                                 value="Subtle"
                                 id="first_person_fog_mode_subtle"
-                                style="nav-up: #first_person_strafe_mode_off"
+                                style="nav-up: #first_person_strafe_mode_off; nav-down: none"
                             />
                             <label class="config-option__tab-label" for="first_person_fog_mode_subtle">Subtle</label>
                         </div>
@@ -255,7 +434,7 @@
                         Controls the strength of rumble when using a controller that supports it. <b>Setting this to zero will disable rumble.</b>
                     </p>
                     <p data-if="cur_config_index == 3">
-                        Controls how fast the <b>Mouse Camera</b> turns and tilts. <b>Setting this to zero will stop the mouse from moving the camera.</b>
+                        Controls how fast the mouse turns and tilts the camera. <b>Setting this to zero will stop the mouse from moving the camera.</b>
                     </p>
                     <p data-if="cur_config_index == 4">
                         Applies a deadzone to joystick inputs.
@@ -277,25 +456,49 @@
                         Horizontal field of view in <b>First Person</b>. Third person keeps the game's own, about <b>49°</b>.
                     </p>
                     <p data-if="cur_config_index == 14">
-                        <b>On</b> plays with this edition's modern layout, camera, aiming, lock-on, sprint, dodge and on-screen prompts. <b>Off</b> plays like the base port: the game's own camera and controls, buttons exactly as bound. Graphics fixes stay on either way.
+                        <b>Modern</b> turns on every option from Movement to Button Layout. <b>Original</b> turns them all off and plays as the original game: movement, camera, buttons and combat. <b>Custom</b> keeps your own choice: changing any of those options selects it.
+                        <br />
+                        <br />
+                        The graphics have their own options and stay as they are.
+                    </p>
+                    <p data-if="cur_config_index == 15">
+                        Runs faster while the <b>Sprint</b> button is held on the keyboard, or after it is pressed on a controller. The <b>Classic</b> button layout has no button for it.
+                    </p>
+                    <p data-if="cur_config_index == 16">
+                        One button hops in the direction of the stick. <b>Off</b> gives the button back to the game's own <b>Z</b>; the original side hop, strafing and pressing jump, works either way. The <b>Classic</b> button layout has no button for it.
+                    </p>
+                    <p data-if="cur_config_index == 17">
+                        The crosshair and shots that follow it in <b>Third Person</b>, plus the <b>Aim</b> and <b>Lock-On</b> buttons in both views. <b>Off</b> fires straight ahead of Mega Man, as in the original game; <b>First Person</b> keeps its crosshair. Needs <b>Modern</b> movement.
+                    </p>
+                    <p data-if="cur_config_index == 18">
+                        Zenny and energy near Mega Man fly to him. <b>Off</b> picks them up only on touch.
+                    </p>
+                    <p data-if="cur_config_index == 19">
+                        <b>Modern:</b> Mega Man walks where the stick points, with a free camera. He eases in and out of a run, and lands running while a direction is held.
+                        <br />
+                        <br />
+                        <b>Original:</b> left and right turn him in place, down walks backwards, every landing stops him, and the original camera follows behind him.
+                    </p>
+                    <p data-if="cur_config_index == 20">
+                        <b>Modern</b> uses the buttons set in the <b>Controls</b> tab and shows them on screen. <b>Classic</b> is the fixed layout of the original game with its own button icons: <b>it ignores the buttons set in the Controls tab</b>.
                     </p>
                     <p data-if="cur_config_index == 13">
-                        Distance fog with the modern camera. <b>Off</b> removes it, since the game's fog can't be reproduced with the close view. <b>Subtle</b> adds a light haze toward the far distance.
+                        Distance fog with <b>Modern</b> movement. <b>Off</b> removes it, since the game's fog can't be reproduced with the close view. <b>Subtle</b> adds a light haze toward the far distance.
                     </p>
                     <p data-if="cur_config_index == 11">
-                        In <b>First Person</b> with the <b>Mouse Camera</b>, moving left or right strafes sideways like a classic shooter instead of turning, since the mouse already turns Mega Man. <b>Off</b> keeps the original turning controls.
+                        In <b>First Person</b>, moving left or right strafes sideways like a classic shooter instead of turning, since the mouse already turns Mega Man. <b>Off</b> keeps the original turning controls.
                     </p>
                     <p data-if="cur_config_index == 10">
-                        <b>Controller:</b> the <b>right stick</b> moves the camera, hold <b>L2</b> to aim over the shoulder and press <b>R3</b> to swap between first and third person. These are fixed and not listed in Setup Controls.
+                        <b>Controller:</b> the <b>right stick</b> moves the camera. The buttons to aim, lock on and swap the view are in the <b>Controls</b> tab.
                         <br />
                         <br />
-                        Play with mouse look. <b>First Person</b> puts the camera at Mega Man's eyes: the mouse turns him and tilts the view, shots follow the crosshair and a light aim assist helps near enemies. <b>Third Person</b> orbits the camera freely around him and he walks where the camera points; hold the <b>right mouse button</b> to aim over his shoulder and use the <b>mouse wheel</b> to zoom.
+                        <b>First Person</b> puts the camera at Mega Man's eyes: the mouse turns him and tilts the view, shots follow the crosshair and a light aim assist helps near enemies. <b>Third Person</b> orbits the camera freely around him and he walks where the camera points; hold <b>Aim</b> to look over his shoulder and use the <b>mouse wheel</b> to zoom.
                         <br />
                         <br />
-                        Click the <b>middle mouse button</b> in game to swap between first and third person. If no mouse buttons are bound in the keyboard controls, <b>left click</b> fires the buster and <b>right click</b> the special weapon (in third person, a quick click; holding it aims).
+                        If no mouse buttons are bound in the keyboard controls, <b>left click</b> fires the buster and <b>right click</b> the special weapon (in third person, a quick click; holding it aims).
                         <br />
                         <br />
-                        <b>Note: The cursor is captured while playing. Open the menu to release it.</b>
+                        <b>Note: The cursor is captured while playing. Open the menu to release it.</b> <b>Original</b> movement uses the original camera instead.
                     </p>
                 </div>
             </div>

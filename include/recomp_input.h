@@ -20,18 +20,18 @@ namespace recomp {
     #define DEFINE_N64_BUTTON_INPUTS() \
         DEFINE_INPUT(A, 0x8000, "Jump") \
         DEFINE_INPUT(B, 0x4000, "Buster") \
-        DEFINE_INPUT(Z, 0x2000, "Strafe/Rotate L") \
+        DEFINE_INPUT(Z, 0x2000, "Dodge") \
         DEFINE_INPUT(R, 0x0010, "Strafe/Rotate R") \
         DEFINE_INPUT(START, 0x1000, "Pause") \
         DEFINE_INPUT(C_UP, 0x0008, "Map") \
         DEFINE_INPUT(C_LEFT, 0x0002, "Special Weapon") \
         DEFINE_INPUT(C_DOWN, 0x0004, "Interact") \
-        DEFINE_INPUT(C_RIGHT, 0x0001, "Lock-On / Look") \
+        DEFINE_INPUT(C_RIGHT, 0x0001, "Original Look") \
         DEFINE_INPUT(DPAD_UP, 0x0800, "Move Up") \
         DEFINE_INPUT(DPAD_RIGHT, 0x0100, "Move Right") \
         DEFINE_INPUT(DPAD_DOWN, 0x0400, "Move Down") \
         DEFINE_INPUT(DPAD_LEFT, 0x0200, "Move Left") \
-        DEFINE_INPUT(L, 0x0020, "Strafe/Rotate L")
+        DEFINE_INPUT(L, 0x0020, "Strafe (Hold)")
 
     #define DEFINE_N64_AXIS_INPUTS() \
         DEFINE_INPUT(Y_AXIS_POS, 0, "Up") \
@@ -43,7 +43,11 @@ namespace recomp {
         DEFINE_INPUT(TOGGLE_MENU, 0, "Toggle Menu") \
         DEFINE_INPUT(ACCEPT_MENU, 0, "Accept (Menu)") \
         DEFINE_INPUT(APPLY_MENU, 0, "Apply (Menu)") \
-        DEFINE_INPUT(CAMERA_DISTANCE, 0, "Camera Distance")
+        DEFINE_INPUT(CAMERA_DISTANCE, 0, "Camera Distance") \
+        DEFINE_INPUT(SPRINT, 0, "Sprint") \
+        DEFINE_INPUT(AIM, 0, "Aim") \
+        DEFINE_INPUT(LOCK_ON, 0, "Lock-On") \
+        DEFINE_INPUT(SWAP_VIEW, 0, "Swap View")
 
     #define DEFINE_ALL_INPUTS() \
         DEFINE_N64_BUTTON_INPUTS() \
@@ -81,23 +85,23 @@ namespace recomp {
     void consume_mouse_camera_deltas(float* x, float* y);
     // Mouse buttons only report as held while the mouse camera has the cursor captured.
     bool get_mouse_button_held(int button);
+    // Whether any of the game's own buttons is on the mouse.
     bool keyboard_bindings_use_mouse();
-    // Right mouse button held for over the shoulder aiming, only in the third person mouse camera.
+    // Aim input held, only with the mouse camera on.
     bool get_mouse_camera_aim_held();
     // Presses of the Camera Distance input since the last call.
     int consume_camera_distance_presses();
-    // Sprint toggled with L3, off after the left stick rests.
+    // Sprint input: held on the keyboard, pressed once on a controller (off after the movement stick rests).
     bool get_sprint_held();
     // Which button glyphs to show: follows the last device used.
     enum class PromptStyle { PlayStation = 0, Xbox = 1, Keyboard = 2 };
     PromptStyle get_prompt_style();
     // True when the active PlayStation controller is a PS5 DualSense (monochrome glyphs) rather than PS3/PS4 DualShock (colored glyphs).
     bool is_dualsense_controller();
-    // First character of the keyboard key bound to an input (0 if none), for keyboard prompts.
-    char get_keyboard_binding_char(GameInput input);
-    // SDL controller button bound to an input (first digital binding), or -1.
-    int get_controller_binding_button(GameInput input);
-    // R3 presses since the last call, for the target focus.
+    // What prompts show for an input on the device in use: the glyph index of a controller button (SDL's, then 15/16 for
+    // the triggers), or 0 with the key's name (A-Z and 0-9 only, empty if it can't be written) in label. -1 = not bound.
+    int get_prompt_binding(GameInput input, std::string& label);
+    // Lock-On presses since the last call, for the target focus.
     int consume_focus_presses();
     void stop_sprint();
     // A quick right click in the third person mouse camera, which uses the special weapon.
@@ -147,6 +151,10 @@ namespace recomp {
         std::vector<InputField> accept_menu;
         std::vector<InputField> apply_menu;
         std::vector<InputField> camera_distance;
+        std::vector<InputField> sprint;
+        std::vector<InputField> aim;
+        std::vector<InputField> lock_on;
+        std::vector<InputField> swap_view;
     };
 
     inline const std::vector<InputField>& get_default_mapping_for_input(const DefaultN64Mappings& defaults, const GameInput input) {
@@ -174,6 +182,10 @@ namespace recomp {
             case GameInput::ACCEPT_MENU: return defaults.accept_menu;
             case GameInput::APPLY_MENU: return defaults.apply_menu;
             case GameInput::CAMERA_DISTANCE: return defaults.camera_distance;
+            case GameInput::SPRINT: return defaults.sprint;
+            case GameInput::AIM: return defaults.aim;
+            case GameInput::LOCK_ON: return defaults.lock_on;
+            case GameInput::SWAP_VIEW: return defaults.swap_view;
             default: return empty_input_field;
         }
     }
@@ -187,6 +199,8 @@ namespace recomp {
     const std::string& get_input_name(GameInput input);
     const std::string& get_input_enum_name(GameInput input);
     GameInput get_input_from_enum_name(const std::string_view name);
+    // The input of a button of the N64 controller, COUNT if it isn't one.
+    GameInput get_input_from_n64_button(uint16_t button);
     InputField& get_input_binding(GameInput input, size_t binding_index, InputDevice device);
     void set_input_binding(GameInput input, size_t binding_index, InputDevice device, InputField value);
 

@@ -1,4 +1,5 @@
 #include "patches.h"
+#include "mouse_camera.h"
 
 extern u8 D_802049B0_1DFDB0[];      // Mega Man.
 extern u16 D_800BD18C_9858C[];      // Pickup reach per drop kind (+3) and size (+0xA): 9, 12, 18, 24.
@@ -39,7 +40,7 @@ RECOMP_PATCH void func_80079AC8_54EC8(u8* drop) {
     s32 dz = *(s16*)(D_802049B0_1DFDB0 + 0x18) - pos[2];
 
     if (!drop_in_box(dx, dy, dz, reach)) {
-        if (drop_in_box(dx, dy, dz, reach + gDropPickupExtra)) {
+        if ((gGameplay & GAMEPLAY_ITEM_MAGNET) && drop_in_box(dx, dy, dz, reach + gDropPickupExtra)) {
             pos[0] += drop_pull_step(dx);
             pos[1] += drop_pull_step(dy - DROP_PULL_HEIGHT);
             pos[2] += drop_pull_step(dz);

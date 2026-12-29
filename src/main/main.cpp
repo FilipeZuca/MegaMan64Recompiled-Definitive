@@ -687,10 +687,11 @@ int main(int argc, char** argv) {
     REGISTER_FUNC(recomp_stop_sprint);
     REGISTER_FUNC(recomp_get_focus_presses);
     REGISTER_FUNC(recomp_get_prompt_style);
+    REGISTER_FUNC(recomp_get_prompt_binding);
     REGISTER_FUNC(recomp_get_first_person_fog);
     REGISTER_FUNC(recomp_get_texture_filter);
     REGISTER_FUNC(recomp_set_pad_menu);
-    REGISTER_FUNC(recomp_get_definitive);
+    REGISTER_FUNC(recomp_get_gameplay);
     REGISTER_FUNC(recomp_get_hd_textures);
     REGISTER_FUNC(recomp_get_shadows);
     REGISTER_FUNC(recomp_get_solid_trees);

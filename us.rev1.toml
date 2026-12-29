@@ -994,3 +994,16 @@ text = """
 		*ctx = savedCtx;
 	}
 """
+
+# Landing with a direction held: go straight back to walking (land_flow in sprint.c).
+[[patches.hook]]
+func = "func_8006AF8C_4638C"
+before_vram = 0x8006B14C
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		ctx->r4 = ctx->r16;
+		land_flow(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""

@@ -23,6 +23,10 @@ DECLARE_FUNC(s32, recomp_get_camera_distance_presses);
 // R3 presses since the previous call (target focus).
 DECLARE_FUNC(s32, recomp_get_focus_presses);
 DECLARE_FUNC(s32, recomp_get_prompt_style);
+// What is bound to one of the game's buttons (N64 bit) on the device in use: the glyph of draw_pad_glyph, or on the
+// keyboard the key's name in label (PROMPT_LABEL_SIZE characters). -1 = nothing.
+#define PROMPT_LABEL_SIZE 8
+DECLARE_FUNC(s32, recomp_get_prompt_binding, u32 button, char* label);
 DECLARE_FUNC(s32, recomp_get_first_person_fog);
 // Texture filter from the Graphics menu: 0 three-point, 1 bilinear, 2 bilinear with point sampled terrain.
 DECLARE_FUNC(s32, recomp_get_texture_filter);
@@ -30,9 +34,16 @@ DECLARE_FUNC(s32, recomp_get_texture_filter);
 DECLARE_FUNC(void, recomp_set_pad_menu, s32 menu);
 // Distance from the camera to what Mega Man aims at, 0 when he doesn't aim. For the depth of field (Graphics menu).
 DECLARE_FUNC(void, recomp_set_aim_distance, s32 distance);
-// 1 with Definitive Features On (General menu), 0 for the base port's controls; read into gDefinitive once per frame.
-DECLARE_FUNC(s32, recomp_get_definitive);
-extern s32 gDefinitive;
+// The gameplay switches and the button layout (General menu), read into gGameplay once per frame. Same values as
+// zelda64::GameplayFeature.
+#define GAMEPLAY_SPRINT (1 << 0)
+#define GAMEPLAY_DODGE (1 << 1)
+#define GAMEPLAY_AIM (1 << 2)
+#define GAMEPLAY_ITEM_MAGNET (1 << 3)
+#define GAMEPLAY_SMOOTH_MOVEMENT (1 << 4)
+#define GAMEPLAY_MODERN_LAYOUT (1 << 5)
+DECLARE_FUNC(s32, recomp_get_gameplay);
+extern s32 gGameplay;
 // 1 while the HD texture pack is on; read into gHdTextures once per frame.
 DECLARE_FUNC(s32, recomp_get_hd_textures);
 extern s32 gHdTextures;

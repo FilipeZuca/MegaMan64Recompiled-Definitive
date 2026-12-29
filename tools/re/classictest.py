@@ -1,15 +1,15 @@
-# Definitive Features On/Off check (gDbgPadOn = 2, input as bound): Square should hop (substate 9) only with the
-# features on; prints gDefinitive and a screenshot (crosshair and prompts only with the features on).
+# Gameplay switches check (gDbgPadOn = 2, input as bound): Square should hop (substate 9) only with Dodge on and the
+# Modern layout; prints gGameplay (GAMEPLAY_ bits, mouse_camera.h) and a screenshot (crosshair only with Aim & Lock-On).
 # python classictest.py TAG  -> classic_TAG.png
 import sys, struct, time
 import btnscan as bs, fastshot as fs
 from peek import mem
 tag = sys.argv[1] if len(sys.argv) > 1 else 'x'
-bs.VARS.update({n: bs.sym(n) for n in ('gDefinitive',)})
+bs.VARS.update({n: bs.sym(n) for n in ('gGameplay',)})
 while not bs.settle():
     pass
 fs.front(); time.sleep(0.3)
-print('gDefinitive =', struct.unpack('>i', mem(bs.VARS['gDefinitive'], 4))[0])
+print('gGameplay = 0x%X' % struct.unpack('>i', mem(bs.VARS['gGameplay'], 4))[0])
 bs.put('gDbgPadOn', 2)
 try:
     seen = set()

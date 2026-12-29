@@ -7,7 +7,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Gameplay** option in the General menu (Modern / Original / Custom), replacing **Definitive Features**. **Original**
+  restores the movement, camera, buttons and combat of the original game and keeps the graphics effects. **Custom** has a
+  separate option for each addition: **Movement**, **Sprint**, **Dodge**, **Aim & Lock-On**, **Item Magnet** and **Button
+  Layout**.
+- **Movement** option in the General menu (Modern / Original). With **Original**, left and right turn Mega Man in place and
+  the original camera follows him.
+- **Button Layout** option in the General menu (Modern / Classic). **Classic** is the fixed layout of the original game with
+  its own button icons.
+- Sprint, Aim, Lock-On and Swap View can be remapped in the Controls menu.
+
+### Changed
+- Landing with a direction held keeps the current speed instead of stopping, and sprint continues through jumps. Jumps made
+  while sprinting reach about 20% farther.
+- Button hints in the menus and dialogue follow the buttons set in the Controls menu.
+- **Modern Camera** is now **Camera View** (Third Person / First Person); its **Off** setting is now **Original** movement.
+- Settings from earlier versions are converted: **Definitive Features** Off becomes **Original** gameplay, and **Modern
+  Camera** Off becomes **Custom** gameplay with **Original** movement.
+
 ### Fixed
+- Actions remapped to F, C, L3 or R3 also triggering lock-on, the view toggle or sprint.
 - Freeze with a black screen near forest walls when **3D Trees** is enabled and the original camera is in use.
 
 ## [0.4.0-beta] - 2026-12-28

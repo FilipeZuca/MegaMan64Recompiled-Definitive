@@ -104,8 +104,8 @@ extern "C" void recomp_get_texture_filter(uint8_t* rdram, recomp_context* ctx) {
     _return<s32>(ctx, static_cast<s32>(zelda64::get_texture_filter_mode()));
 }
 
-extern "C" void recomp_get_definitive(uint8_t* rdram, recomp_context* ctx) {
-    _return<s32>(ctx, zelda64::get_definitive_mode() == zelda64::DefinitiveMode::On ? 1 : 0);
+extern "C" void recomp_get_gameplay(uint8_t* rdram, recomp_context* ctx) {
+    _return<s32>(ctx, (s32)zelda64::get_gameplay_features());
 }
 
 extern "C" void recomp_get_mouse_camera_fov(uint8_t* rdram, recomp_context* ctx) {
@@ -124,15 +124,25 @@ extern "C" void recomp_get_focus_presses(uint8_t* rdram, recomp_context* ctx) {
     _return<s32>(ctx, recomp::consume_focus_presses());
 }
 
-// Prompt glyph style (0 PlayStation, 1 Xbox, 2 keyboard) in the low byte, the keyboard key bound to C-Down (advance
-// text) in the next byte, the SDL controller button bound to it (0xFF if none) in the third, and bit 24 = 1 for
-// DualSense (monochrome) vs 0 for DualShock (classic colored).
+// Prompt glyph style (0 PlayStation, 1 Xbox, 2 keyboard) in the low byte, and bit 24 = 1 for DualSense (monochrome) vs
+// 0 for DualShock (classic colored).
 extern "C" void recomp_get_prompt_style(uint8_t* rdram, recomp_context* ctx) {
     s32 style = (s32)recomp::get_prompt_style();
-    s32 button = recomp::get_controller_binding_button(recomp::GameInput::C_DOWN);
     s32 dualsense = recomp::is_dualsense_controller() ? 1 : 0;
-    _return<s32>(ctx, style | ((s32)(unsigned char)recomp::get_keyboard_binding_char(recomp::GameInput::C_DOWN) << 8) |
-                          ((button < 0 ? 0xFF : (button & 0xFF)) << 16) | (dualsense << 24));
+    _return<s32>(ctx, style | (dualsense << 24));
+}
+
+// What to show for one of the game's buttons (N64 bit) on the device in use, see recomp::get_prompt_binding. The key's
+// name goes to the patch's buffer of PROMPT_LABEL_SIZE (8) characters, padded with zeros.
+extern "C" void recomp_get_prompt_binding(uint8_t* rdram, recomp_context* ctx) {
+    constexpr size_t label_size = 8;
+    gpr out = ctx->r5;
+    std::string label;
+    s32 glyph = recomp::get_prompt_binding(recomp::get_input_from_n64_button((uint16_t)_arg<0, u32>(rdram, ctx)), label);
+    for (size_t i = 0; i < label_size; i++) {
+        MEM_B(i, out) = i < label.size() && i < label_size - 1 ? label[i] : 0;
+    }
+    _return<s32>(ctx, glyph);
 }
 
 extern "C" void recomp_stop_sprint(uint8_t* rdram, recomp_context* ctx) {

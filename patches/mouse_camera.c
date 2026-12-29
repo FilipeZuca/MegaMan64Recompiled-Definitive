@@ -764,7 +764,7 @@ static void aim_player_shots(bool aiming, s32 pitch) {
                     }
                     sShotSlope[i] = (s32)(rise * 4096.0f);
                 }
-            } else if (!aiming) {
+            } else if (!aiming && (gGameplay & GAMEPLAY_AIM)) {
                 // Without L2, shots rise or drop toward the focused enemy, or the one Mega Man faces, so they don't
                 // follow the ground's slope into the floor on ramps. The game's own sideways homing is kept.
                 sShotTarget[i] = sFocusTarget != NULL ? sFocusTarget : focus_pick(player, PLAYER_YAW(player) + 0x800);
@@ -2153,11 +2153,12 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
         camera_update_near(target, *yaw, *pitch, *distance);
         sCameraInHead = *distance < CAMERA_HEAD_HIDE_DISTANCE;
         // Locked on without aiming, shots keep rising or dropping toward the target (aim_player_shots).
-        if (armed && (sAiming || sFocusTarget == NULL)) {
+        bool shotsAimed = armed && (sAiming || ((gGameplay & GAMEPLAY_AIM) && sFocusTarget == NULL));
+        if (shotsAimed) {
             compute_aim_point(target, *distance, *yaw, *pitch, raise_angle(sCrosshairRaise));
         }
         // After compute_aim_point: new shots need this frame's crosshair point to take its heading and slope.
-        aim_player_shots(armed && (sAiming || sFocusTarget == NULL), *pitch);
+        aim_player_shots(shotsAimed, *pitch);
     }
 
     sLastMode = mode;
@@ -2416,8 +2417,7 @@ static bool sMenuIsMap;
 #define DODGE_WAIT_FRAMES 6
 s32 gModernPad = 1; // live switch (poke.py): 0 = buttons reach the game as bound
 s32 gMapStickInvert = 3; // live (poke.py): bit 0 flips the stick's x on the map screen, bit 1 its y
-// Definitive Features (General menu): 0 plays like the base port. Read from the runtime once per pad read.
-s32 gDefinitive = 1;
+s32 gGameplay = 0x3F; // GAMEPLAY_ bits, read from the runtime once per pad read
 
 static u16 sPadLatch;    // buttons held when the context changed: ignored until released
 static s32 sPadWasMenu;
@@ -2624,6 +2624,10 @@ static void modern_pad(u8* pad, u16 prevRaw) {
         pad[2] = 0;
     }
 
+    if (!(gGameplay & GAMEPLAY_DODGE)) {
+        out |= held & PAD_Z; // the game's own button
+        held &= ~PAD_Z;
+    }
     // Square pressed: hop toward the stick (or Mega Man's facing), see dodge_steer. The game only hops from standing,
     // so a walking Mega Man gets a few neutral frames to stop first.
     if ((held & PAD_Z) && !(prevRaw & PAD_Z) && sDodgeWait < 0) {
@@ -2659,7 +2663,7 @@ static void modern_pad(u8* pad, u16 prevRaw) {
 
 // Options screen, "Turn" and "Slide": the game's text says "Z/R", but strafing is a single button here (L1 with the
 // stick, A/D on the keyboard), so the text shows the L icon the prompt packs draw for it. The packs leave Z and R blank
-// for the sake of "Z+R". Definitive Features off plays with the original icons, so the original text comes back too.
+// for the sake of "Z+R". The Classic layout plays with the original icons, so the original text comes back too.
 static void options_strafe_text(void) {
     static const u8 value[2][5] = {
         { 0x58, 0x4E, 0x5A, 0xA0, 4 },  // "Z/R", then the pixels up to "Control Stick"
@@ -2669,7 +2673,7 @@ static void options_strafe_text(void) {
         { 0x58, 0x4E, 0x5A, 0x4F, 0x16, 0x45, 0x44, 0x44, 0x3F, 0x3D, 0x43 }, // "Z/R Buttons"
         { 0x59, 0x4F, 0x16, 0x45, 0x44, 0x44, 0x3F, 0x3D, 0x4F, 0x4F, 0x4F }, // "L Button   "
     };
-    s32 on = gDefinitive != 0;
+    s32 on = (gGameplay & GAMEPLAY_MODERN_LAYOUT) != 0;
     if (*(volatile u8*)0x800B13F4 == value[on][0]) {
         return;
     }
@@ -2694,12 +2698,12 @@ RECOMP_PATCH void func_80093140_6E540(u8* pads) {
         // The runtime turns the stick into L/R in first person; menus and dialogue need the plain stick (next poll).
         if (i == 0) {
             recomp_set_pad_menu(pad_menu_context());
-            gDefinitive = recomp_get_definitive();
+            gGameplay = recomp_get_gameplay();
             options_strafe_text();
             gHdTextures = recomp_get_hd_textures();
         }
         // gDbgPadOn = 2 injects the buttons as bound (before the modern layout), 1 as the game sees them.
-        if (i == 0 && gModernPad && gDefinitive && gDbgPadOn != 1) {
+        if (i == 0 && gModernPad && (gGameplay & GAMEPLAY_MODERN_LAYOUT) && gDbgPadOn != 1) {
             u16 raw = *(u16*)pad;
             modern_pad(pad, sPadPrevRaw);
             sPadPrevRaw = raw;
@@ -2943,13 +2947,6 @@ void mouse_camera_player_input(void) {
     // Some conversations (the monkey's) stop the game's camera update, which froze the first person view wherever it
     // pointed: build the gameplay camera here instead so the view can turn to the NPC.
 
-    if (!gDefinitive) {
-        // Base port controls: no sprint, aim steering, pose or prompts (sprint.c reads these too).
-        gAimDiagonal = 0;
-        gAimSteer = 0;
-        gDodgeSteerYaw = -1;
-        return;
-    }
     if (!gDbgSkipPrompt) {
         interact_prompt_update();
     }
@@ -2959,7 +2956,7 @@ void mouse_camera_player_input(void) {
 
     // Firing (0x8000, the buster) in third person steers like aiming for one shot animation: Mega Man turns to the
     // free aim crosshair. (First person armed always steers, see below.)
-    if (PLAYER_COMBAT_STATE(player) != 0 && ((*held | *pressed) & 0x8000)) {
+    if ((gGameplay & GAMEPLAY_AIM) && PLAYER_COMBAT_STATE(player) != 0 && ((*held | *pressed) & 0x8000)) {
         sFireFaceFrames = FIRE_FACE_FRAMES;
     } else if (sFireFaceFrames > 0) {
         sFireFaceFrames--;
@@ -3627,7 +3624,8 @@ bool mouse_camera_adjust_projection(Mtx* projection, u16* perspNorm) {
     if (!leaving) {
         sMouseCameraFrames--;
     }
-    sCrosshairVisible = !leaving && (sFirstPersonActive || sAiming || (sFreeCameraActive && sFocusTarget == NULL)) &&
+    sCrosshairVisible = !leaving && (sFirstPersonActive || sAiming ||
+                                     (sFreeCameraActive && sFocusTarget == NULL && (gGameplay & GAMEPLAY_AIM))) &&
                         PLAYER_COMBAT_STATE(D_802049B0_1DFDB0) != 0;
 
     mtx_l2f(projection, mf);
@@ -4266,7 +4264,8 @@ static u32* frame_texture(const u32* src, u32 bytes) {
 }
 
 // Pad button glyph for the mod's legends and the dialogue "continue" prompt: a 16x16 texture per device and SDL button
-// (0 south, 1 east, 2 west, 3 north, 4 back, 5 guide, 6 start, 7/8 sticks, 9/10 shoulders, 11-14 d-pad), drawn from
+// (0 south, 1 east, 2 west, 3 north, 4 back, 5 guide, 6 start, 7/8 sticks, 9/10 shoulders, 11-14 d-pad) and the two
+// triggers (15/16), drawn from
 // the same designs as the game-text icons (texturas/prompt_glyphs.py, which writes pad_glyph_tex.h). The active
 // device's prompt pack replaces it with the 96x96 drawing; without the pack the 16x16 one shows. Centered on cx, cy;
 // these and the size are in quarter pixels, like everything in the legends.
@@ -4274,7 +4273,7 @@ static void draw_pad_glyph(s32 cx, s32 cy, s32 size, bool sony, bool dualsense, 
     s32 look = sony ? (dualsense ? 0 : 1) : 2;
     u32* tex;
 
-    if (button < 0 || button > 14) {
+    if (button < 0 || button > 16) {
         button = 5; // not a known button: plain round button
     }
     tex = frame_texture(sPadGlyphTex[look][button], sizeof(sPadGlyphTex[0][0]));
@@ -4308,8 +4307,8 @@ static void glyph_sheet_draw(void) {
     gDPSetRenderMode(D_801A90F0_1844F0++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
     gEXSetRectAspect(D_801A90F0_1844F0++, G_EX_ASPECT_AUTO);
     for (look = 0; look < 3; look++) {
-        for (b = 0; b < 15; b++) {
-            draw_pad_glyph((30 + b * 18) * 4, (30 + look * 20) * 4, 64, look < 2, look == 0, b, 255);
+        for (b = 0; b < 17; b++) {
+            draw_pad_glyph((24 + b * 17) * 4, (30 + look * 20) * 4, 64, look < 2, look == 0, b, 255);
         }
     }
     gDPPipeSync(D_801A90F0_1844F0++);
@@ -4425,32 +4424,44 @@ static s32 draw_legend_word(s32 x, s32 cy, s32 word, u8 alpha) {
 extern s8 D_801BC3E8_1977E8; // game state: 3 playing, 4 pause menu, 9 Game Over
 #define PAUSE_PAGE_OPEN (*(volatile u8*)0x801D8934 != 0) // the second window, the title bar over an items page
 typedef struct {
-    s32 pad[2];
-    const char* key[2];
+    u16 pad[2]; // The game's buttons (PAD_*, 0 = none) modern_pad reads for it, on a controller and on the keyboard:
+    u16 key[2]; // shown as whatever is bound to them.
     s32 word;
 } LegendItem;
 
 // One row: each entry is its buttons followed by what they do, with a wider gap between entries than inside one.
-// Returns the x after the row; draw = FALSE only measures.
+// An entry with nothing bound is left out. Returns the x after the row; draw = FALSE only measures.
 #define LEGEND_BUTTON_GAP 4
 #define LEGEND_TEXT_GAP 9
 #define LEGEND_ITEM_GAP 52
 static s32 legend_row(const LegendItem* list, s32 count, s32 x, s32 style, u8 alpha, bool draw) {
     bool keyboard = (style & 0xFF) == 2, sony = (style & 0xFF) == 0, dualsense = ((style >> 24) & 1) != 0;
-    s32 i, k;
+    s32 i, k, entries = 0;
+    char label[PROMPT_LABEL_SIZE];
     for (i = 0; i < count; i++) {
-        x = i > 0 ? (x + LEGEND_ITEM_GAP) & ~3 : x; // buttons start on whole pixels
+        s32 buttons = 0;
         for (k = 0; k < 2; k++) {
-            if (keyboard && list[i].key[k] != NULL) {
-                x += k > 0 ? LEGEND_BUTTON_GAP : 0;
-                x = draw ? draw_key_cap(x, MENU_LEGEND_Y, list[i].key[k], alpha) : x + key_cap_width(list[i].key[k]);
-            } else if (!keyboard && list[i].pad[k] >= 0) {
-                x += k > 0 ? LEGEND_BUTTON_GAP : 0;
+            u16 button = keyboard ? list[i].key[k] : list[i].pad[k];
+            s32 glyph = button != 0 ? recomp_get_prompt_binding(button, label) : -1;
+            if (glyph < 0) {
+                continue;
+            }
+            if (buttons++ > 0) {
+                x += LEGEND_BUTTON_GAP;
+            } else if (entries++ > 0) {
+                x = (x + LEGEND_ITEM_GAP) & ~3; // buttons start on whole pixels
+            }
+            if (keyboard) {
+                x = draw ? draw_key_cap(x, MENU_LEGEND_Y, label, alpha) : x + key_cap_width(label);
+            } else {
                 if (draw) {
-                    draw_pad_glyph(x + KEY_SIZE / 2, MENU_LEGEND_Y, KEY_SIZE + 8, sony, dualsense, list[i].pad[k], alpha);
+                    draw_pad_glyph(x + KEY_SIZE / 2, MENU_LEGEND_Y, KEY_SIZE + 8, sony, dualsense, glyph, alpha);
                 }
                 x += KEY_SIZE;
             }
+        }
+        if (buttons == 0) {
+            continue;
         }
         x += LEGEND_TEXT_GAP;
         x = draw ? draw_legend_word(x, MENU_LEGEND_Y, list[i].word, alpha)
@@ -4460,25 +4471,24 @@ static s32 legend_row(const LegendItem* list, s32 count, s32 x, s32 style, u8 al
 }
 
 static void menu_legend_draw(void) {
-    // pad: SDL button (0 south, 1 east, 2 west, 3 north, 6 start, 9/10 shoulders, -1 none); draw_pad_glyph labels it.
     static const LegendItem pauseItems[] = {
-        { { 1, -1 }, { "E", NULL }, LEGEND_CONFIRM },
-        { { 0, -1 }, { "Q", NULL }, LEGEND_BACK },
-        { { 3, -1 }, { "TAB", NULL }, LEGEND_RESET },
-        { { 9, 10 }, { "R", NULL }, LEGEND_PAGE }, // last: left out of the top menu, which has no pages
+        { { PAD_C_DOWN, 0 }, { PAD_C_DOWN, 0 }, LEGEND_CONFIRM },
+        { { PAD_A, 0 }, { PAD_Z, 0 }, LEGEND_BACK },
+        { { PAD_C_UP, 0 }, { PAD_C_UP, 0 }, LEGEND_RESET },
+        { { PAD_L, PAD_C_LEFT }, { PAD_C_LEFT, 0 }, LEGEND_PAGE }, // last: left out of the top menu, which has no pages
     };
     static const LegendItem mapItems[] = {
-        { { 3, 0 }, { "TAB", "Q" }, LEGEND_CLOSE },
+        { { PAD_C_UP, PAD_A }, { PAD_C_UP, PAD_Z }, LEGEND_CLOSE },
     };
     static const LegendItem titleStartItems[] = {
-        { { 6, -1 }, { "ENTER", NULL }, LEGEND_START },
+        { { PAD_START, 0 }, { PAD_START, 0 }, LEGEND_START },
     };
     static const LegendItem shopItems[] = {
-        { { 1, -1 }, { "E", "SPACE" }, LEGEND_CONFIRM },
-        { { 0, -1 }, { "Q", NULL }, LEGEND_BACK },
+        { { PAD_C_DOWN, 0 }, { PAD_C_DOWN, PAD_A }, LEGEND_CONFIRM },
+        { { PAD_A, 0 }, { PAD_Z, 0 }, LEGEND_BACK },
     };
     static const LegendItem dialogItems[] = {
-        { { 2, -1 }, { "SPACE", NULL }, LEGEND_SKIP },
+        { { PAD_Z, 0 }, { PAD_A, 0 }, LEGEND_SKIP },
     };
     u8* player = D_802049B0_1DFDB0;
     const LegendItem* list = NULL;
@@ -4530,7 +4540,8 @@ static void menu_legend_draw(void) {
 static u32 sDialogPromptFrames = 0;
 
 static void dialog_prompt_draw(void) {
-    s32 cx, cy, style;
+    s32 cx, cy, style, glyph;
+    char label[PROMPT_LABEL_SIZE];
     u8 alpha;
 
     if (!dialog_box_active() || !msg_page_waiting()) {
@@ -4550,17 +4561,13 @@ static void dialog_prompt_draw(void) {
     gDPSetCombineMode(D_801A90F0_1844F0++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
     gEXSetRectAspect(D_801A90F0_1844F0++, G_EX_ASPECT_AUTO);
     style = recomp_get_prompt_style();
-    if ((style & 0xFF) == 2) {
-        char key[2];
-        key[0] = (char)((style >> 8) & 0xFF);
-        if (key[0] == 0) key[0] = 'E';
-        key[1] = 0;
-        draw_key_cap(cx * 4 + 2 - KEY_SIZE / 2, cy * 4 + 2, key, alpha);
-    } else {
-        s32 button = (style >> 16) & 0xFF;
+    glyph = recomp_get_prompt_binding(PAD_C_DOWN, label);
+    if (glyph >= 0 && (style & 0xFF) == 2) {
+        draw_key_cap((cx * 4 + 2 - key_cap_width(label) / 2) & ~3, cy * 4 + 2, label, alpha);
+    } else if (glyph >= 0) {
         bool sony = (style & 0xFF) == 0;
         bool dualsense = ((style >> 24) & 1) != 0;
-        draw_pad_glyph(cx * 4 + 2, cy * 4 + 2, KEY_SIZE + 8, sony, dualsense, button, alpha);
+        draw_pad_glyph(cx * 4 + 2, cy * 4 + 2, KEY_SIZE + 8, sony, dualsense, glyph, alpha);
     }
     gDPPipeSync(D_801A90F0_1844F0++);
 }
@@ -4569,14 +4576,13 @@ void mouse_camera_draw_crosshair(void) {
     const s32 cx = SCREEN_WIDTH / 2;
     const s32 cy = SCREEN_HEIGHT / 2 - (s32)(sCrosshairRaise * (SCREEN_HEIGHT / 2));
 
-    if (!gDefinitive) {
-        return; // base port: no crosshair, prompts, vignette or legend
-    }
-    interact_prompt_draw();
     sprint_vignette_draw();
-    dialog_prompt_draw();
-    menu_legend_draw();
-    glyph_sheet_draw();
+    if (gGameplay & GAMEPLAY_MODERN_LAYOUT) { // Classic: the original game's screen
+        interact_prompt_draw();
+        dialog_prompt_draw();
+        menu_legend_draw();
+        glyph_sheet_draw();
+    }
 
     if (sHitmarkerFrames > 0) {
         sHitmarkerFrames--;

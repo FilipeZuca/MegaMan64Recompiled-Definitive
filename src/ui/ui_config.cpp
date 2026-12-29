@@ -253,7 +253,7 @@ struct ControlOptionsContext {
     zelda64::RadioBoxMode radio_comm_box_mode;
     zelda64::AimInvertMode invert_y_axis_mode;
     zelda64::AimInvertMode analog_camera_invert_mode;
-    std::atomic<zelda64::MouseCameraMode> mouse_camera_mode;
+    std::atomic<zelda64::MouseCameraMode> camera_view = zelda64::MouseCameraMode::ThirdPerson;
     std::atomic<zelda64::FirstPersonStrafeMode> first_person_strafe_mode;
     std::atomic<zelda64::FirstPersonFogMode> first_person_fog_mode;
     int mouse_camera_fov; // 45 to 110
@@ -377,38 +377,94 @@ void zelda64::set_analog_camera_invert_mode(zelda64::AimInvertMode mode) {
     }
 }
 
-static std::atomic<zelda64::DefinitiveMode> definitive_mode = zelda64::DefinitiveMode::On;
+static std::atomic<zelda64::GameplayPreset> gameplay_preset = zelda64::GameplayPreset::Modern;
+static std::atomic<uint32_t> custom_gameplay_features = zelda64::FeatureAll;
 
-zelda64::DefinitiveMode zelda64::get_definitive_mode() {
-    return definitive_mode.load();
+// The menu's options for the features, with their values when on and off.
+struct GameplaySwitch {
+    const char* name;
+    zelda64::GameplayFeature feature;
+    const char* on = "On";
+    const char* off = "Off";
+};
+
+static const GameplaySwitch gameplay_switches[] = {
+    { "gameplay_movement", zelda64::FeatureModernMovement, "Modern", "Original" },
+    { "gameplay_sprint", zelda64::FeatureSprint },
+    { "gameplay_dodge", zelda64::FeatureDodge },
+    { "gameplay_aim", zelda64::FeatureAim },
+    { "gameplay_item_magnet", zelda64::FeatureItemMagnet },
+    { "button_layout", zelda64::FeatureModernLayout, "Modern", "Classic" },
+};
+
+static void dirty_gameplay_options() {
+    if (general_model_handle) {
+        general_model_handle.DirtyVariable("gameplay_preset");
+        for (const GameplaySwitch& option : gameplay_switches) {
+            general_model_handle.DirtyVariable(option.name);
+        }
+    }
 }
 
-void zelda64::set_definitive_mode(zelda64::DefinitiveMode mode) {
-    definitive_mode.store(mode);
-    if (general_model_handle) {
-        general_model_handle.DirtyVariable("definitive_mode");
+zelda64::GameplayPreset zelda64::get_gameplay_preset() {
+    return gameplay_preset.load();
+}
+
+void zelda64::set_gameplay_preset(zelda64::GameplayPreset preset) {
+    gameplay_preset.store(preset);
+    dirty_gameplay_options();
+}
+
+uint32_t zelda64::get_custom_gameplay_features() {
+    return custom_gameplay_features.load();
+}
+
+void zelda64::set_custom_gameplay_features(uint32_t features) {
+    custom_gameplay_features.store(features & zelda64::FeatureAll);
+    dirty_gameplay_options();
+}
+
+zelda64::ButtonLayout zelda64::get_button_layout() {
+    return (get_gameplay_features() & zelda64::FeatureModernLayout) ? zelda64::ButtonLayout::Modern : zelda64::ButtonLayout::Classic;
+}
+
+uint32_t zelda64::get_gameplay_features() {
+    switch (gameplay_preset.load()) {
+        case zelda64::GameplayPreset::Modern:
+            return zelda64::FeatureAll;
+        case zelda64::GameplayPreset::Original:
+            return 0;
+        default:
+            return custom_gameplay_features.load();
     }
+}
+
+void zelda64::set_gameplay_feature(zelda64::GameplayFeature feature, bool enabled) {
+    const uint32_t features = get_gameplay_features();
+    // The menu also sets the value it has just read, which must not change the preset.
+    if (((features & feature) != 0) == enabled) {
+        return;
+    }
+    set_custom_gameplay_features(enabled ? features | feature : features & ~feature);
+    set_gameplay_preset(zelda64::GameplayPreset::Custom);
 }
 
 zelda64::MouseCameraMode zelda64::get_mouse_camera_mode() {
-    if (definitive_mode.load() == zelda64::DefinitiveMode::Off) {
-        return zelda64::MouseCameraMode::Off;
-    }
-    return control_options_context.mouse_camera_mode.load();
+    return (get_gameplay_features() & zelda64::FeatureModernMovement) ? get_camera_view() : zelda64::MouseCameraMode::Off;
 }
 
-zelda64::MouseCameraMode zelda64::get_mouse_camera_mode_setting() {
-    return control_options_context.mouse_camera_mode.load();
+zelda64::MouseCameraMode zelda64::get_camera_view() {
+    return control_options_context.camera_view.load();
 }
 
-void zelda64::set_mouse_camera_mode(zelda64::MouseCameraMode mode) {
-    control_options_context.mouse_camera_mode.store(mode);
+void zelda64::set_camera_view(zelda64::MouseCameraMode view) {
+    control_options_context.camera_view.store(view);
     if (general_model_handle) {
-        general_model_handle.DirtyVariable("mouse_camera_mode");
+        general_model_handle.DirtyVariable("camera_view");
     }
 
     // A sensitivity of zero would make the mouse camera look broken, so give it a usable value.
-    if (mode != zelda64::MouseCameraMode::Off && recomp::get_mouse_sensitivity() == 0) {
+    if (recomp::get_mouse_sensitivity() == 0) {
         recomp::set_mouse_sensitivity(50);
     }
 }
@@ -559,10 +615,10 @@ void zelda64::set_first_person_strafe_mode(zelda64::FirstPersonStrafeMode mode) 
 void zelda64::toggle_mouse_camera_perspective() {
     switch (get_mouse_camera_mode()) {
         case zelda64::MouseCameraMode::ThirdPerson:
-            set_mouse_camera_mode(zelda64::MouseCameraMode::FirstPerson);
+            set_camera_view(zelda64::MouseCameraMode::FirstPerson);
             break;
         case zelda64::MouseCameraMode::FirstPerson:
-            set_mouse_camera_mode(zelda64::MouseCameraMode::ThirdPerson);
+            set_camera_view(zelda64::MouseCameraMode::ThirdPerson);
             break;
         default:
             break;
@@ -702,9 +758,14 @@ class ConfigTabsetListener : public Rml::EventListener {
                 Rml::ElementTabSet* tabset = recompui::get_config_tabset();
                 Rml::Element* tabs = recompui::get_child_by_tag(tabset, "tabs");
                 if (tabs != nullptr) {
-                    // The graphics options scroll, and the automatic search doesn't look inside scrolling lists.
-                    bool in_graphics_tab = (tab_index == recompui::config_tab_to_index(recompui::ConfigTab::Graphics));
-                    Rml::Property nav_down = in_graphics_tab ? Rml::Property{ "#res_original", Rml::Unit::STRING } : Rml::Property{ Rml::Style::Nav::Auto };
+                    // The general and graphics options scroll, and the automatic search doesn't look inside scrolling lists.
+                    Rml::Property nav_down = Rml::Property{ Rml::Style::Nav::Auto };
+                    if (tab_index == recompui::config_tab_to_index(recompui::ConfigTab::General)) {
+                        nav_down = Rml::Property{ "#rumble_strength_input", Rml::Unit::STRING };
+                    }
+                    else if (tab_index == recompui::config_tab_to_index(recompui::ConfigTab::Graphics)) {
+                        nav_down = Rml::Property{ "#res_original", Rml::Unit::STRING };
+                    }
                     size_t num_children = tabs->GetNumChildren();
                     for (size_t i = 0; i < num_children; i++) {
                         tabs->GetChild(i)->SetProperty(Rml::PropertyId::NavDown, nav_down);
@@ -1208,22 +1269,27 @@ public:
         bind_option(constructor, "radio_comm_box_mode", &control_options_context.radio_comm_box_mode);
         bind_option(constructor, "invert_y_axis_mode", &control_options_context.invert_y_axis_mode);
         bind_option(constructor, "analog_camera_invert_mode", &control_options_context.analog_camera_invert_mode);
-        constructor.BindFunc("mouse_camera_mode",
-            [](Rml::Variant& out) { get_option(zelda64::get_mouse_camera_mode_setting(), out); },
+        constructor.BindFunc("camera_view",
+            [](Rml::Variant& out) { get_option(zelda64::get_camera_view(), out); },
             [](const Rml::Variant& in) {
-                zelda64::MouseCameraMode mode;
-                set_option(mode, in);
-                zelda64::set_mouse_camera_mode(mode);
+                zelda64::MouseCameraMode view;
+                set_option(view, in);
+                zelda64::set_camera_view(view);
             }
         );
-        constructor.BindFunc("definitive_mode",
-            [](Rml::Variant& out) { get_option(zelda64::get_definitive_mode(), out); },
+        constructor.BindFunc("gameplay_preset",
+            [](Rml::Variant& out) { get_option(zelda64::get_gameplay_preset(), out); },
             [](const Rml::Variant& in) {
-                zelda64::DefinitiveMode mode;
-                set_option(mode, in);
-                zelda64::set_definitive_mode(mode);
+                zelda64::GameplayPreset preset;
+                set_option(preset, in);
+                zelda64::set_gameplay_preset(preset);
             }
         );
+        for (const GameplaySwitch& option : gameplay_switches) {
+            constructor.BindFunc(option.name,
+                [&option](Rml::Variant& out) { out = std::string{ (zelda64::get_gameplay_features() & option.feature) ? option.on : option.off }; },
+                [&option](const Rml::Variant& in) { zelda64::set_gameplay_feature(option.feature, in.Get<std::string>() == option.on); });
+        }
         constructor.BindFunc("first_person_fog_mode",
             [](Rml::Variant& out) { get_option(zelda64::get_first_person_fog_mode(), out); },
             [](const Rml::Variant& in) {

@@ -129,21 +129,49 @@ namespace zelda64 {
     FirstPersonFogMode get_first_person_fog_mode();
     void set_first_person_fog_mode(FirstPersonFogMode mode);
 
-    // Off plays like the base port: the modern camera reads as Off and the patches skip the layout, sprint, dodge and
-    // prompts (recomp_get_definitive). Values are shared with patches/mouse_camera.h.
-    enum class DefinitiveMode {
-        On,
-        Off,
+    // What changes the way the original game plays, one bit each. Values are shared with patches/mouse_camera.h.
+    // ModernMovement walks where the stick points, with an eased start, stop and landing. It needs the modern camera, so
+    // without it get_mouse_camera_mode() is Off and Mega Man turns in place as in the original game.
+    enum GameplayFeature : uint32_t {
+        FeatureSprint = 1 << 0,
+        FeatureDodge = 1 << 1,
+        FeatureAim = 1 << 2,
+        FeatureItemMagnet = 1 << 3,
+        FeatureModernMovement = 1 << 4,
+        FeatureModernLayout = 1 << 5,
+        FeatureAll = (1 << 6) - 1
+    };
+
+    // Modern has every feature on and Original every feature off, Custom has the player's own set.
+    enum class GameplayPreset {
+        Modern,
+        Original,
+        Custom,
         OptionCount
     };
 
-    NLOHMANN_JSON_SERIALIZE_ENUM(zelda64::DefinitiveMode, {
-        {zelda64::DefinitiveMode::On, "On"},
-        {zelda64::DefinitiveMode::Off, "Off"}
+    NLOHMANN_JSON_SERIALIZE_ENUM(zelda64::GameplayPreset, {
+        {zelda64::GameplayPreset::Modern, "Modern"},
+        {zelda64::GameplayPreset::Original, "Original"},
+        {zelda64::GameplayPreset::Custom, "Custom"}
     });
 
-    DefinitiveMode get_definitive_mode();
-    void set_definitive_mode(DefinitiveMode mode);
+    // Classic is the fixed layout of the original game (get_n64_input), with its own button icons.
+    enum class ButtonLayout {
+        Modern,
+        Classic
+    };
+
+    GameplayPreset get_gameplay_preset();
+    void set_gameplay_preset(GameplayPreset preset);
+    // The features of the Custom preset.
+    uint32_t get_custom_gameplay_features();
+    void set_custom_gameplay_features(uint32_t features);
+    ButtonLayout get_button_layout();
+    // The features in effect, as the patches read them.
+    uint32_t get_gameplay_features();
+    // Changes one of the features in effect, which makes the preset Custom.
+    void set_gameplay_feature(GameplayFeature feature, bool enabled);
 
     // Texture filtering. NearestTerrain is bilinear everywhere except the ground and walls, which draw point sampled so
     // the small clamped windows they are built from meet without a filtered border. Values shared with patches/gfx_patches.c.
@@ -229,10 +257,11 @@ namespace zelda64 {
     int get_mouse_camera_fov();
     void set_mouse_camera_fov(int fov);
 
-    // The mode in effect: Off while Definitive Features is Off. The setting itself is get_mouse_camera_mode_setting.
+    // The camera in effect: Off (the original camera) without FeatureModernMovement, otherwise the player's view.
     MouseCameraMode get_mouse_camera_mode();
-    MouseCameraMode get_mouse_camera_mode_setting();
-    void set_mouse_camera_mode(MouseCameraMode mode);
+    // The view the player chose, ThirdPerson or FirstPerson.
+    MouseCameraMode get_camera_view();
+    void set_camera_view(MouseCameraMode view);
     // Swaps between first and third person. Does nothing while the mouse camera is off.
     void toggle_mouse_camera_perspective();
 

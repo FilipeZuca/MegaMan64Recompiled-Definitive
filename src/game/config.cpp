@@ -238,8 +238,9 @@ bool save_general_config(const std::filesystem::path& path) {
     config_json["mouse_speed"] = recomp::get_mouse_sensitivity();
     config_json["joystick_deadzone"] = recomp::get_joystick_deadzone();
     config_json["analog_camera_invert_mode"] = zelda64::get_analog_camera_invert_mode();
-    config_json["mouse_camera_mode"] = zelda64::get_mouse_camera_mode_setting();
-    config_json["definitive_mode"] = zelda64::get_definitive_mode();
+    config_json["mouse_camera_mode"] = zelda64::get_camera_view();
+    config_json["gameplay_preset"] = zelda64::get_gameplay_preset();
+    config_json["gameplay_custom"] = zelda64::get_custom_gameplay_features();
     config_json["first_person_strafe_mode"] = zelda64::get_first_person_strafe_mode();
     config_json["first_person_fog_mode"] = zelda64::get_first_person_fog_mode();
     config_json["texture_filter_mode"] = zelda64::get_texture_filter_mode();
@@ -272,8 +273,24 @@ void set_general_settings_from_json(const nlohmann::json& config_json) {
     recomp::set_mouse_sensitivity(load_mouse_sensitivity(config_json));
     recomp::set_joystick_deadzone(from_or_default(config_json, "joystick_deadzone", 0));
     zelda64::set_analog_camera_invert_mode(from_or_default(config_json, "analog_camera_invert_mode", zelda64::AimInvertMode::On));
-    zelda64::set_mouse_camera_mode(from_or_default(config_json, "mouse_camera_mode", zelda64::MouseCameraMode::ThirdPerson));
-    zelda64::set_definitive_mode(from_or_default(config_json, "definitive_mode", zelda64::DefinitiveMode::On));
+    zelda64::GameplayPreset preset = from_or_default(config_json, "gameplay_preset", zelda64::GameplayPreset::Modern);
+    uint32_t custom_features = from_or_default(config_json, "gameplay_custom", (uint32_t)zelda64::FeatureAll);
+    zelda64::MouseCameraMode view = from_or_default(config_json, "mouse_camera_mode", zelda64::MouseCameraMode::ThirdPerson);
+    // Up to v0.4.0 a single option turned off the features, the layout and the camera.
+    if (!config_json.contains("gameplay_preset") && from_or_default(config_json, "definitive_mode", std::string{}) == "Off") {
+        preset = zelda64::GameplayPreset::Original;
+    }
+    // The camera had an Off of its own as well, which is now the original movement.
+    if (view == zelda64::MouseCameraMode::Off) {
+        view = zelda64::MouseCameraMode::ThirdPerson;
+        custom_features &= ~zelda64::FeatureModernMovement;
+        if (preset == zelda64::GameplayPreset::Modern) {
+            preset = zelda64::GameplayPreset::Custom;
+        }
+    }
+    zelda64::set_camera_view(view);
+    zelda64::set_gameplay_preset(preset);
+    zelda64::set_custom_gameplay_features(custom_features);
     zelda64::set_first_person_strafe_mode(from_or_default(config_json, "first_person_strafe_mode", zelda64::FirstPersonStrafeMode::On));
     zelda64::set_first_person_fog_mode(from_or_default(config_json, "first_person_fog_mode", zelda64::FirstPersonFogMode::Off));
     zelda64::set_texture_filter_mode(from_or_default(config_json, "texture_filter_mode", zelda64::TextureFilterMode::Bilinear));
@@ -341,6 +358,10 @@ void assign_all_mappings(recomp::InputDevice device, const recomp::DefaultN64Map
     assign_mapping_complete(device, recomp::GameInput::ACCEPT_MENU, values.accept_menu);
     assign_mapping_complete(device, recomp::GameInput::APPLY_MENU, values.apply_menu);
     assign_mapping_complete(device, recomp::GameInput::CAMERA_DISTANCE, values.camera_distance);
+    assign_mapping_complete(device, recomp::GameInput::SPRINT, values.sprint);
+    assign_mapping_complete(device, recomp::GameInput::AIM, values.aim);
+    assign_mapping_complete(device, recomp::GameInput::LOCK_ON, values.lock_on);
+    assign_mapping_complete(device, recomp::GameInput::SWAP_VIEW, values.swap_view);
 };
 
 void zelda64::reset_input_bindings() {

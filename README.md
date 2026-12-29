@@ -88,8 +88,8 @@ Widescreen support covers gameplay as well as the title, Load Data and pause scr
 - **Mods:** support for code mods (`.nrm`) and texture packs (`.rtz`) through the Mods menu.
 - **Stage select:** a debug menu that opens any cutscene, map, dungeon or boss without affecting the save file. To enable
   it, close the game, set `"debug_mode": true` in `general.json` and open **Options → Debug**.
-- **Definitive Features:** setting this option to **Off** in **Options → General** restores the original camera, controls
-  and button icons. Graphics fixes and mods remain active.
+- **Original gameplay:** the **Gameplay** option in **Options → General** restores the movement, camera, buttons and combat
+  of the original game, or enables each addition separately. Graphics effects and mods remain active.
 
 ## Installation
 
@@ -125,10 +125,20 @@ preserved. When updating from v0.1.0 or the original port, see
 | HD texture pack on/off (compare) | — | — | F8 |
 
 Shops and the dungeon map also use the menu buttons. On the dungeon map, the stick moves the view.
-Most buttons can be remapped in the controls menu. Aim, lock-on, sprint, the view toggle and F8 are fixed.
+All of these except F8 can be remapped in **Options → Controls**. First / third person is listed there as **Swap View**;
+L3 + R3 is a shortcut that presses **Sprint** and **Lock-On** together.
 
-Additional options in **Options → General**: **Definitive Features** (On / Off), **Modern Camera** (Off / Third Person /
-First Person), **Field of View**, **First Person Strafe** and **Fog** (Off / Subtle). **Texture Filter** (Three-Point /
+Additional options in **Options → General**:
+
+| Option | Values | Description |
+|---|---|---|
+| Gameplay | Modern / Original / Custom | **Original** plays as the original game; **Custom** sets each of the options below separately, except Camera View |
+| Movement | Modern / Original | **Modern** walks where the stick points; **Original** turns Mega Man in place and uses the original camera |
+| Sprint, Dodge, Aim & Lock-On, Item Magnet | On / Off | Aim & Lock-On requires **Modern** movement; Sprint and Dodge require the **Modern** button layout |
+| Button Layout | Modern / Classic | **Classic** is the fixed layout of the original game and ignores the remapped buttons |
+| Camera View | Third Person / First Person | Requires **Modern** movement |
+
+**Field of View**, **First Person Strafe** and **Fog** (Off / Subtle) are in the same menu. **Texture Filter** (Three-Point /
 Bilinear / Sharp Ground) is in **Options → Graphics**.
 
 ## FAQ
@@ -175,7 +185,7 @@ Fixed issues are listed in the [changelog](CHANGELOG.md).
 - Some enemies cannot be locked on to.
 - With the modern camera enabled, the first press of Esc releases the mouse and the second opens the settings menu. The
   first click after opening it is sometimes ignored.
-- On-screen button hints show the default layout instead of remapped buttons.
+- Button icons inside the text of the original game show the default layout instead of remapped buttons.
 - The "Skip" hint of a cutscene is drawn over the settings menu.
 - Free aim in third person has no aim assist unless the aim button is held.
 
@@ -214,7 +224,7 @@ Use the [issue tracker](https://github.com/FilipeZuca/MegaMan64Recompiled-Defini
 - the release version, input device and GPU;
 - the location in the game and the steps to reproduce the issue;
 - a screenshot or a short video;
-- whether the issue also occurs with **Definitive Features** set to **Off** or with the HD texture pack disabled (F8).
+- whether the issue also occurs with **Gameplay** set to **Original** or with the HD texture pack disabled (F8).
 
 ## Building
 
