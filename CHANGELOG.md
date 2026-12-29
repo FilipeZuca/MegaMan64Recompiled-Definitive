@@ -23,10 +23,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   while sprinting reach about 20% farther.
 - Button hints in the menus and dialogue follow the buttons set in the Controls menu.
 - **Modern Camera** is now **Camera View** (Third Person / First Person); its **Off** setting is now **Original** movement.
+- **Fog** set to **Subtle** also applies to third person with **Modern** movement.
+- Lock-on, the crosshair and aim assist recognize the small flying enemies and the spiked balls in the ruins.
 - Settings from earlier versions are converted: **Definitive Features** Off becomes **Original** gameplay, and **Modern
   Camera** Off becomes **Custom** gameplay with **Original** movement.
 
 ### Fixed
+- Distant scenery turning white in third person after leaving Roll's support car.
+- In widescreen, Data's head cut open, a black strip on the left and a displaced weapon screen inside the support car.
+- Pause menu button hints shown during conversations in the support car.
+- Crosshair staying on screen during cutscenes.
 - Actions remapped to F, C, L3 or R3 also triggering lock-on, the view toggle or sprint.
 - Freeze with a black screen near forest walls when **3D Trees** is enabled and the original camera is in use.
 - Stutter around City Hall and Downtown at high refresh rates with MSAA enabled. Thin light seams on the ground of these

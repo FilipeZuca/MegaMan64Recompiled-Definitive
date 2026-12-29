@@ -483,7 +483,7 @@
                         <b>Modern</b> uses the buttons set in the <b>Controls</b> tab and shows them on screen. <b>Classic</b> is the fixed layout of the original game with its own button icons: <b>it ignores the buttons set in the Controls tab</b>.
                     </p>
                     <p data-if="cur_config_index == 13">
-                        Distance fog with <b>Modern</b> movement. <b>Off</b> removes it, since the game's fog can't be reproduced with the close view. <b>Subtle</b> adds a light haze toward the far distance.
+                        Distance fog with <b>Modern</b> movement. <b>Off</b> removes it in first person, where the game's fog can't be reproduced, and keeps the game's in third person. <b>Subtle</b> adds the same light haze toward the far distance in both views.
                     </p>
                     <p data-if="cur_config_index == 11">
                         In <b>First Person</b>, moving left or right strafes sideways like a classic shooter instead of turning, since the mouse already turns Mega Man. <b>Off</b> keeps the original turning controls.

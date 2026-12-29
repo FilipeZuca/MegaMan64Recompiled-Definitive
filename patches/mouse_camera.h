@@ -48,6 +48,9 @@ extern s32 gGameplay;
 DECLARE_FUNC(s32, recomp_get_hd_textures);
 extern s32 gHdTextures;
 
+// Inside Roll's support car (game state 5): text boxes and a room of its own, drawn with the menu callbacks (0x801D90C0) set.
+#define SUPPORT_CAR_OPEN (*(volatile u8*)0x801BC3E8 == 5)
+
 #ifdef MIPS
 bool mouse_camera_adjust_projection(Mtx* projection, u16* perspNorm);
 bool mouse_camera_fog_factor(s32 start, s32 end, s32* mul, s32* off);

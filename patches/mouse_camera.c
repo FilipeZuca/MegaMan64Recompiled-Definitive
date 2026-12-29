@@ -224,8 +224,7 @@ s32 gDbgForceMode = -1; // debug (poke.py): 1 third person, 2 first person, -1 t
 
 // Target focus (Souls-like lock-on camera): R3 locks onto the enemy nearest the center of the view; the camera turns
 // and tilts to keep it framed, Mega Man faces it and left/right circle-strafe around it. R3 again, the target dying or
-// getting too far releases it. Enemies are the active actors of the two actor lists that have no talk handler (NPCs
-// have one at +0x10).
+// getting too far releases it. Enemies are the active actors of sTargetLists that pass actor_not_enemy.
 static u8* sFocusTarget = NULL;
 #define FOCUS_PICK_ANGLE 0x300    // Only enemies within about 67 degrees of where the camera looks.
 #define FOCUS_SWITCH_STICK 35.0f  // Yaw change per frame (12 per stick count, ~68 at full tilt) that counts as a flick.
@@ -311,6 +310,18 @@ typedef struct {
 // The two lists of enemies number their types separately; this is for the big one.
 static bool actor_is_type(u8* actor, u8 type) {
     return (u32)actor >= 0x801FFBE0 && (u32)actor < 0x801FFBE0 + 18 * 0x3C8 && actor[2] == type;
+}
+
+// The lists that hold enemies (base, size, count): the 18 regular ones, the 4 big ones made of parts and the objects,
+// where the ruins keep the small flyers and the spiked balls next to doors and vehicles.
+#define TARGET_LISTS 3
+static const u32 sTargetLists[TARGET_LISTS][3] = {
+    { 0x801FFBE0, 0x3C8, 18 }, { 0x801BA0C0, 0x5AC, 4 }, { 0x8020DF00, 0x118, 32 }
+};
+// Shots hit these but they aren't enemies: a talk handler at +0x10 is an NPC or a prop (type 0x35 in the ruins never
+// changes when shot), and an object with life (+0x6E) is scenery, since the enemies among them fall in one hit.
+static bool actor_not_enemy(u32 list, u8* actor) {
+    return list == 0 ? *(u32*)(actor + 0x10) != 0 : list == 2 && *(s16*)(actor + 0x6E) != 0;
 }
 
 // The Servbot that jumps out of a destroyed tank takes over its slot. Shots go through it, so it has no parts, but the
@@ -458,18 +469,15 @@ static u8* focus_pick_side_ex(u8* player, s32 cameraYaw, s32 side, bool onScreen
     u8* best = NULL;
     s32 bestScore = 0x7FFFFFFF;
     u32 l, i;
-    for (l = 0; l < 2; l++) {
-        u32 base = l == 0 ? 0x801FFBE0 : 0x801BA0C0;
-        u32 size = l == 0 ? 0x3C8 : 0x5AC;
-        u32 count = l == 0 ? 18 : 4;
+    for (l = 0; l < TARGET_LISTS; l++) {
+        u32 base = sTargetLists[l][0], size = sTargetLists[l][1], count = sTargetLists[l][2];
         for (i = 0; i < count; i++) {
             u8* actor = (u8*)(base + i * size);
             s32 dx, dz, dist, angle, score;
-            // Alive and drawn (bit 2 of both flag bytes, as tag_actors.c checks) and not an NPC. Bit 0 of byte 0 is
-            // not required: the eye tower robots in the ruins (type 0x02) keep it clear. Anything with a talk handler
-            // at +0x10 is an NPC or a prop (type 0x35 in the ruins never changes when shot).
-            if ((actor[0] & actor[6] & 2) == 0 ||
-                (l == 0 && *(u32*)(actor + 0x10) != 0) || actor == sFocusTarget || !actor_hittable(actor)) {
+            // Alive and drawn (bit 2 of both flag bytes, as tag_actors.c checks) and an enemy. Bit 0 of byte 0 is
+            // not required: the eye tower robots in the ruins (type 0x02) keep it clear.
+            if ((actor[0] & actor[6] & 2) == 0 || actor_not_enemy(l, actor) || actor == sFocusTarget ||
+                !actor_hittable(actor)) {
                 continue;
             }
             dx = *(s16*)(actor + 0x14) - PLAYER_POS_X(player);
@@ -834,19 +842,16 @@ static s32 wrap_angle(s32 angle) {
 
 // Finds the active enemy closest to the aim within the assist cone, as yaw and pitch offsets from the aim.
 static bool find_aim_assist_target(s32 eyeX, s32 eyeY, s32 eyeZ, s32 yaw, s32 pitch, s32* yawDiff, s32* pitchDiff) {
-    static u8* const tables[] = { D_801FFBE0_1DAFE0, D_801BA0C0_1954C0 };
-    static const s32 counts[] = { 18, 4 };
-    static const s32 sizes[] = { 0x3C8, 0x5AC };
     s32 best = 0x7FFFFFFF;
-    s32 t, i;
+    u32 t, i;
 
-    for (t = 0; t < 2; t++) {
-        for (i = 0; i < counts[t]; i++) {
-            u8* actor = tables[t] + i * sizes[t];
+    for (t = 0; t < TARGET_LISTS; t++) {
+        for (i = 0; i < sTargetLists[t][2]; i++) {
+            u8* actor = (u8*)(sTargetLists[t][0] + i * sTargetLists[t][1]);
             s32 dx, dy, dz, horizontal, yd, pd, score;
 
             // Same filter as the focus: byte 6 bit 0 stays clear on some enemies for long stretches.
-            if (!(actor[0] & actor[6] & 2)) {
+            if (!(actor[0] & actor[6] & 2) || (t == 2 && actor_not_enemy(t, actor))) {
                 continue;
             }
             dx = *(s16*)(actor + 0x14) - eyeX;
@@ -1297,15 +1302,12 @@ static void compute_aim_point(Vec3i* target, s32 distance, s32 yaw, s32 pitch, s
         }
     }
 
-    // Enemies: 18 actors of 0x3C8 bytes and 4 multi part actors of 0x5AC bytes, active when byte 0 & byte 6 & 1.
-    for (l = 0; l < 2; l++) {
-        u8* base = l == 0 ? D_801FFBE0_1DAFE0 : D_801BA0C0_1954C0;
-        u32 size = l == 0 ? 0x3C8 : 0x5AC;
-        u32 count = l == 0 ? 18 : 4;
-        for (i = 0; i < count; i++) {
-            u8* enemy = base + i * size;
+    // Enemies, active when byte 0 & byte 6 & 1.
+    for (l = 0; l < TARGET_LISTS; l++) {
+        for (i = 0; i < sTargetLists[l][2]; i++) {
+            u8* enemy = (u8*)(sTargetLists[l][0] + i * sTargetLists[l][1]);
             float ex, ey, ez, te, px, py, pz;
-            if ((enemy[0] & enemy[6] & 1) == 0) {
+            if ((enemy[0] & enemy[6] & 1) == 0 || (l == 2 && actor_not_enemy(l, enemy))) {
                 continue;
             }
             ex = *(s16*)(enemy + 0x14) - cam[0];
@@ -1345,15 +1347,12 @@ static u8* focus_pick_ray(u8* player, s32* part) {
     if (!sAimRayValid) {
         return NULL;
     }
-    for (l = 0; l < 2; l++) {
-        u8* base = l == 0 ? D_801FFBE0_1DAFE0 : D_801BA0C0_1954C0;
-        u32 size = l == 0 ? 0x3C8 : 0x5AC;
-        u32 count = l == 0 ? 18 : 4;
-        for (i = 0; i < count; i++) {
-            u8* actor = base + i * size;
+    for (l = 0; l < TARGET_LISTS; l++) {
+        for (i = 0; i < sTargetLists[l][2]; i++) {
+            u8* actor = (u8*)(sTargetLists[l][0] + i * sTargetLists[l][1]);
             FocusPart parts[FOCUS_PARTS_MAX];
             s32 hx, hz, largest, count, p;
-            if ((actor[0] & actor[6] & 2) == 0 || (l == 0 && *(u32*)(actor + 0x10) != 0)) {
+            if ((actor[0] & actor[6] & 2) == 0 || actor_not_enemy(l, actor)) {
                 continue;
             }
             hx = *(s16*)(actor + 0x14) - PLAYER_POS_X(player);
@@ -2534,9 +2533,22 @@ static bool msg_page_waiting(void) {
     return FALSE;
 }
 
+// The support car's weapon screens park their boxes (op 0x95) while the player picks: a menu, not a talk.
+static bool car_screen_open(void) {
+    s32 i;
+    for (i = 0; i < 4; i++) {
+        u32 win = MSG_WIN_BASE + (u32)i * MSG_WIN_STRIDE;
+        u32 sp = *(volatile u32*)(win + 0x6C);
+        if ((*(volatile u32*)win & 0x80000000u) != 0 && (sp & 0xFF000000u) == 0x80000000u && *(volatile u8*)sp == 0x95) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 static bool dialog_box_active(void) {
     u8* player = D_802049B0_1DFDB0;
-    if (MENU_CALLBACKS != 0 || DUNGEON_MAP_OPEN || TITLE_SCREEN_ACTIVE || any_msg_choice_open()) {
+    if ((SUPPORT_CAR_OPEN ? car_screen_open() : MENU_CALLBACKS != 0) || DUNGEON_MAP_OPEN || TITLE_SCREEN_ACTIVE || any_msg_choice_open()) {
         return FALSE;
     }
     // Notices Mega Man can walk through (state 1, input not cleared/scripted) keep the gameplay layout (boxwatch).
@@ -3516,9 +3528,14 @@ static void mtx_l2f(Mtx* m, float mf[4][4]) {
 }
 
 // The game's own perspective builder (func_8002C238) keeps the PSX conventions: Y points down, so m[1][1] is negative,
-// and Z points forward, so m[2][3] is +scale. It also leaves the near and far planes it used in these.
-extern f32 D_80210B18_1EBF18; // Near plane.
-extern f32 D_8021D928_1F8D28; // Far plane.
+// and Z points forward, so m[2][3] is +scale.
+
+// The support car's room was framed for 4:3 with a near plane of 183: in widescreen the wall on the left ended before the
+// screen did, and Data's head was sliced open next to Roll. These are as close as it gets before the furniture between
+// the camera and Roll shows up, sooner in her close-up (measured per shot, HANDOFF 11.26).
+#define CAR_NEAR 155.0f
+#define CAR_NEAR_ROLL 174.0f
+#define CAR_ROLL_SHOT (D_802043E0_1DF7E0.x == 64 && D_802043E0_1DF7E0.z == -155)
 
 // Rebuilds the game's perspective matrix with the first person field of view, and a close near plane in first
 // person so Mega Man's arms aren't clipped (the game uses a near plane of ~190 units). The scene's aspect ratio and far
@@ -3551,9 +3568,9 @@ bool mouse_camera_fog_factor(s32 start, s32 end, s32* mul, s32* off) {
     if (sFogNear <= 0.0f || sFogGameNear <= 0.0f || sFogFar <= sFogGameNear || sFogNear >= sFogFar) {
         return FALSE;
     }
-    if (sFirstPersonActive) {
-        // First person has its own look: none, or a light haze (the band ends past the far plane, so it never gets
-        // fully opaque).
+    if (sFirstPersonActive || (sFreeCameraActive && recomp_get_first_person_fog() == 1)) {
+        // The mouse cameras share a light haze (the band ends past the far plane, so it never gets fully opaque). With it
+        // off, first person has no fog and third person keeps the game's.
         if (recomp_get_first_person_fog() != 1) {
             *mul = 0;
             *off = 0;
@@ -3606,8 +3623,7 @@ bool mouse_camera_adjust_projection(Mtx* projection, u16* perspNorm) {
     float mf[4][4];
     float scale;
     float aspect;
-    float near = D_80210B18_1EBF18;
-    float far = D_8021D928_1F8D28;
+    float near, far;
     float halfFov;
     float xScale;
     s32 r, c;
@@ -3615,6 +3631,17 @@ bool mouse_camera_adjust_projection(Mtx* projection, u16* perspNorm) {
 
     sCrosshairVisible = FALSE;
     sFogNear = 0.0f; // No fog remap unless the projection is replaced below.
+    if (SUPPORT_CAR_OPEN) {
+        mtx_l2f(projection, mf);
+        far = -mf[3][2] / (mf[2][2] - mf[2][3]);
+        near = CAR_ROLL_SHOT ? CAR_NEAR_ROLL : CAR_NEAR;
+        if (mf[2][3] > 0.0f && far > near) {
+            mf[2][2] = (far + near) / (far - near) * mf[2][3];
+            mf[3][2] = -2.0f * near * far / (far - near) * mf[2][3];
+            guMtxF2L(mf, projection);
+        }
+        return TRUE;
+    }
     if (sMouseCameraFrames <= 0) {
         return FALSE;
     }
@@ -3630,6 +3657,10 @@ bool mouse_camera_adjust_projection(Mtx* projection, u16* perspNorm) {
 
     mtx_l2f(projection, mf);
     scale = mf[2][3];
+    // The planes come from the matrix, not from the globals the builder leaves them in (0x80210B18, 0x8021D928): leaving the
+    // support car puts the area's matrix back but not those, and the fog closed in until the area was reloaded.
+    near = -mf[3][2] / (mf[2][2] + scale);
+    far = -mf[3][2] / (mf[2][2] - scale);
     // Only touch matrices that look like the game's perspective.
     if (scale <= 0.0f || mf[3][3] != 0.0f || mf[0][0] <= 0.0f || mf[1][1] >= 0.0f || near <= 0.0f || far <= near) {
         return FALSE;
@@ -4499,7 +4530,7 @@ static void menu_legend_draw(void) {
     if (!gModernPad || (D_801BC3E8_1977E8 == 9 && *(volatile u32*)0x801BBAF0 != 0x8005D240)) {
         return;
     }
-    if (MENU_CALLBACKS != 0) {
+    if (MENU_CALLBACKS != 0 && !SUPPORT_CAR_OPEN) {
         if (sMenuIsMap) {
             list = mapItems; count = 1;
         } else {
@@ -4517,6 +4548,8 @@ static void menu_legend_draw(void) {
         list = shopItems; count = 2;
     } else if (dialog_box_active()) {
         list = dialogItems; count = 1;
+    } else if (SUPPORT_CAR_OPEN && car_screen_open()) {
+        list = shopItems; count = 2;
     } else {
         return;
     }
@@ -4587,7 +4620,8 @@ void mouse_camera_draw_crosshair(void) {
     if (sHitmarkerFrames > 0) {
         sHitmarkerFrames--;
     }
-    if (!sCrosshairVisible || dialog_box_active() || any_msg_choice_open()) {
+    // An event (cutscene) hides the HUD, so the crosshair goes with it.
+    if (!sCrosshairVisible || dialog_box_active() || any_msg_choice_open() || *(volatile u8*)0x801BC5B0 != 0) {
         return;
     }
 

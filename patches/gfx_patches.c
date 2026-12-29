@@ -120,6 +120,10 @@ extern Gfx *D_801A90F0_1844F0;
 // widescreen frame. gMenuScissor 2 fills the sides: the background quads stretch to the window (menu_fill_*), 1 covers
 // the sides with black bars drawn last, 0 leaves them as the game draws them.
 s32 gMenuScissor = 2; // live switch (tools/re/poke.py)
+// The support car sets the menu callbacks too, but its weapon screen's frame touches the 4:3 edge without being a background.
+static bool pause_menu_open(void) {
+    return *(volatile u32*)0x801D90C0 != 0 && !SUPPORT_CAR_OPEN;
+}
 static bool menu_scene(void) {
     // 0x801BBAF0 = function the game's main task runs (set by func_800292E8): 0x8005D240 is the title / Load Data loop,
     // also after a soft reset. The title substate (0x801A5448) can't tell: NEW GAME leaves it at 4 while playing.
@@ -135,8 +139,8 @@ static s32 sMenuFill = 0;
 static s32 sMenuBgSeen = 0, sMenuBgLast = 0;
 static bool menu_fill_edge_quad(u8* elem) {
     s32 i;
-    // Pause menu (0x801D90C0 != 0) too: its tiled background passed menu_scene() only in some frames and flickered.
-    if (gMenuScissor != 2 || !(menu_scene() || *(volatile u32*)0x801D90C0 != 0)) {
+    // Pause menu too: its tiled background passed menu_scene() only in some frames and flickered.
+    if (gMenuScissor != 2 || !(menu_scene() || pause_menu_open())) {
         return FALSE;
     }
     for (i = 0; i < 4; i++) {
@@ -169,7 +173,7 @@ void menu_fill_quad(u8* elem) {
     bool edge = x0 <= 0 || x1 >= SCREEN_WIDTH;
     sMenuFill = 0;
     // sTileBgTex is kept between menu openings: otherwise the first frames scale only the edge tiles.
-    if (gMenuScissor != 2 || k <= 1.0f || !(menu_scene() || *(volatile u32*)0x801D90C0 != 0)) {
+    if (gMenuScissor != 2 || k <= 1.0f || !(menu_scene() || pause_menu_open())) {
         return;
     }
     if (title) {

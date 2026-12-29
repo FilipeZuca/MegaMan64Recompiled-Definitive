@@ -194,7 +194,7 @@ Fixed issues are listed in the [changelog](CHANGELOG.md).
 - Third person: next to a large enemy, the camera can be placed behind it.
 - First person: some walls and backgrounds in town can be missing, because the game culls them for a narrower view.
 - After loading a save next to Roll's car, the camera can start inside the car until Mega Man moves.
-- Fog in dungeons differs between first person and third person.
+- With **Fog** set to **Off**, fog differs between first person and third person.
 
 **Graphics**
 
