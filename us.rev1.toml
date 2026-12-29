@@ -873,6 +873,22 @@ text = """
 	}
 """
 
+#3D trees - close to the camera the game copies the lists command by command, and never gets past one it doesn't know. The forest
+#walls have two of those (begin_wall and end_wall in terrain_trees.c), which are copied like the others.
+[[patches.hook]]
+func = "func_8007DA78_58E78"
+before_vram = 0x8007DAF0
+text = """
+	if (ctx->r3 == 0x64 || ctx->r3 == 0xFC) goto L_8007DECC;
+"""
+
+[[patches.hook]]
+func = "func_8007E024_59424"
+before_vram = 0x8007E148
+text = """
+	if (ctx->r3 == 0x64 || ctx->r3 == 0xFC) goto L_8007E240;
+"""
+
 #Tree wall holes - one part of a terrain model was drawn; fill its canopy gaps (terrain_seams.c)
 [[patches.hook]]
 func = "func_8007E8D4_59CD4"

@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- Freeze with a black screen near forest walls when **3D Trees** is enabled and the original camera is in use.
+
 ## [0.4.0-beta] - 2026-12-28
 
 ### Added
