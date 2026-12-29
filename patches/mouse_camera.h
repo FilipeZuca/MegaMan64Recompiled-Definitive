@@ -26,6 +26,8 @@ DECLARE_FUNC(s32, recomp_get_prompt_style);
 // What is bound to one of the game's buttons (N64 bit) on the device in use: the glyph of draw_pad_glyph, or on the
 // keyboard the key's name in label (PROMPT_LABEL_SIZE characters). -1 = nothing.
 #define PROMPT_LABEL_SIZE 8
+#define PROMPT_LOCK_ON 0x10000 // instead of a button of the game
+#define PROMPT_MOUSE_FIRST 0x20000 // a mouse button before a key
 DECLARE_FUNC(s32, recomp_get_prompt_binding, u32 button, char* label);
 DECLARE_FUNC(s32, recomp_get_first_person_fog);
 // Texture filter from the Graphics menu: 0 three-point, 1 bilinear, 2 bilinear with point sampled terrain.

@@ -466,6 +466,11 @@ static bool is_outdoors(const uint8_t* rdram) {
 static const std::unordered_set<uint64_t> water_textures = {
     0x9c671adb5247a995, // Sea around the tower of the tutorial.
     0x0052fbcc51590e9f, // Lake.
+    0x899c527395e61c36, // Fountain of the City Hall.
+    0x914808f7474f04b4, // Sewers of Downtown.
+    0x329077214d929373, // Sea seen from Uptown, by its textures: the pavement has the same palette. This one goes to the horizon.
+    0xe64838d86ac33afe,
+    0x823305770f42200c,
 };
 
 static float player_shadow_strength = 1.0f;

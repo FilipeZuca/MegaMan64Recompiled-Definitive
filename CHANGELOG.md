@@ -17,13 +17,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Button Layout** option in the General menu (Modern / Classic). **Classic** is the fixed layout of the original game with
   its own button icons.
 - Sprint, Aim, Lock-On and Swap View can be remapped in the Controls menu.
+- **Stick Sensitivity** option in the General menu for the camera on the right stick.
+- L1 / R1 (LB / RB) switch tabs in the settings menu.
+- Lock-on can be moved to an enemy above or below the current one.
 
 ### Changed
 - Landing with a direction held keeps the current speed instead of stopping, and sprint continues through jumps. Jumps made
   while sprinting reach about 20% farther.
-- Button hints in the menus and dialogue follow the buttons set in the Controls menu.
+- Button hints in the menus and dialogue follow the buttons set in the Controls menu, including the icons inside the text of
+  the original game.
+- The button that continues a conversation is shown next to the arrow, inside the text box.
+- The talk icon is shown above the head of the characters.
+- Aiming in towns turns the camera more slowly and no longer raises the buster.
+- Dungeon rooms are drawn whole instead of appearing piece by piece.
+- **3D Trees**: detail levels change farther away and keep the same shape.
+- **Water** also applies to the City Hall fountain, the Downtown sewers and the sea seen from Uptown.
 - **Modern Camera** is now **Camera View** (Third Person / First Person); its **Off** setting is now **Original** movement.
 - **Fog** set to **Subtle** also applies to third person with **Modern** movement.
+- **Depth of Field** has a lower cost at high resolutions, with the same image.
+- HD texture pack 0.4.17: more than 30,000 textures, including face animations, dungeon walls and colored text that were
+  still in the original resolution. Flat areas, such as the asphalt in Downtown, keep the exact original color, without
+  grain or visible seams between tiles.
 - Lock-on, the crosshair and aim assist recognize the small flying enemies and the spiked balls in the ruins.
 - Settings from earlier versions are converted: **Definitive Features** Off becomes **Original** gameplay, and **Modern
   Camera** Off becomes **Custom** gameplay with **Original** movement.
@@ -33,6 +47,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - In widescreen, Data's head cut open, a black strip on the left and a displaced weapon screen inside the support car.
 - Pause menu button hints shown during conversations in the support car.
 - Crosshair staying on screen during cutscenes.
+- Marks on the faces of Roll and Data inside the support car with **Global Illumination** enabled. Both now cast shadows.
+- 3D trees appearing inside the library.
+- Light outline between the shadow of a tree and its trunk with MSAA enabled.
+- Flickering on the conveyor belts of the Cardon Forest ruins and on parts of the ground in Downtown and City Hall.
+- Mega Man walking forward during the kick minigame with **Modern** movement.
+- "Skip" hint of a cutscene drawn over the settings menu.
 - Actions remapped to F, C, L3 or R3 also triggering lock-on, the view toggle or sprint.
 - Freeze with a black screen near forest walls when **3D Trees** is enabled and the original camera is in use.
 - Stutter around City Hall and Downtown at high refresh rates with MSAA enabled. Thin light seams on the ground of these

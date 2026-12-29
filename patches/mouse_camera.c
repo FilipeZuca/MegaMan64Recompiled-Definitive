@@ -203,7 +203,7 @@ s32 gAimDistance = 230; // live (poke.py)
 #define AIM_DISTANCE gAimDistance
 // L2 outside combat: a closer, zoomed look over the shoulder.
 #define LOOK_DISTANCE 140
-#define LOOK_TURN_SCALE 0.6f   // Slower camera turning while looking around.
+#define LOOK_TURN_SCALE 0.3f   // Slower camera turning while looking around, in either view.
 #define AIM_TURN_SCALE 0.65f   // Slower camera turning while aiming the buster.
 #define LOOK_FOV_ZOOM 0.6f     // View narrows by this fraction (1.6x zoom) in look mode.
 #define AIM_FOV_ZOOM 0.12f     // Slight zoom when aiming.
@@ -465,15 +465,27 @@ static u8* focus_pick_side(u8* player, s32 cameraYaw, s32 side) {
 }
 
 #define FOCUS_NEAR 900 // this close, an enemy past the edge of the screen counts too (still within the angles below)
+// Where the player looks to see an actor: down over ahead (+Y is down).
+static float focus_slope(u8* player, u8* actor) {
+    s32 dx = *(s16*)(actor + 0x14) - PLAYER_POS_X(player), dz = *(s16*)(actor + 0x18) - PLAYER_POS_Z(player);
+    s32 dist = func_80032424_D824(dx * dx + dz * dz);
+    return (float)(*(s16*)(actor + 0x16) - *(s16*)(player + 0x16)) / (float)(dist > 1 ? dist : 1);
+}
+
+#define FOCUS_DOWN 2 // sides of focus_pick_side_ex besides left and right (-1, 1)
+#define FOCUS_UP -2
+#define FOCUS_MIN_SLOPE 0.05f // about 3 degrees
 static u8* focus_pick_side_ex(u8* player, s32 cameraYaw, s32 side, bool onScreen) {
     u8* best = NULL;
     s32 bestScore = 0x7FFFFFFF;
     u32 l, i;
+    bool vertical = side == FOCUS_DOWN || side == FOCUS_UP;
+    float slope = vertical ? focus_slope(player, sFocusTarget) : 0.0f;
     for (l = 0; l < TARGET_LISTS; l++) {
         u32 base = sTargetLists[l][0], size = sTargetLists[l][1], count = sTargetLists[l][2];
         for (i = 0; i < count; i++) {
             u8* actor = (u8*)(base + i * size);
-            s32 dx, dz, dist, angle, score;
+            s32 dx, dz, dist, angle, score, gap = 0;
             // Alive and drawn (bit 2 of both flag bytes, as tag_actors.c checks) and an enemy. Bit 0 of byte 0 is
             // not required: the eye tower robots in the ruins (type 0x02) keep it clear.
             if ((actor[0] & actor[6] & 2) == 0 || actor_not_enemy(l, actor) || actor == sFocusTarget ||
@@ -487,7 +499,14 @@ static u8* focus_pick_side_ex(u8* player, s32 cameraYaw, s32 side, bool onScreen
             }
             dist = func_80032424_D824(dx * dx + dz * dz);
             angle = wrap_angle(func_80032664_DA64(dx, dz) - cameraYaw);
-            if (side != 0) {
+            if (vertical) {
+                // Up or down: enemies seen higher or lower than the locked one, the nearest to it wins.
+                float rise = (focus_slope(player, actor) - slope) * (side == FOCUS_DOWN ? 1.0f : -1.0f);
+                if (rise < FOCUS_MIN_SLOPE || angle > FOCUS_PICK_ANGLE || angle < -FOCUS_PICK_ANGLE) {
+                    continue;
+                }
+                gap = (s32)(rise * 1024.0f);
+            } else if (side != 0) {
                 // Switching: only enemies on the flicked side, the nearest in angle wins.
                 if ((side > 0 && angle <= 0) || (side < 0 && angle >= 0) || angle > 0x600 || angle < -0x600) {
                     continue;
@@ -508,7 +527,7 @@ static u8* focus_pick_side_ex(u8* player, s32 cameraYaw, s32 side, bool onScreen
             }
             // Prefer what's in the middle of the view, then what's close. Distance weighs as much as ~40 degrees per
             // 1000 units, so an enemy in front of Mega Man beats one far behind it near the screen center.
-            score = angle * 2 + dist;
+            score = vertical ? gap + angle * 2 : angle * 2 + dist;
             if (score < bestScore) {
                 bestScore = score;
                 best = actor;
@@ -1434,6 +1453,7 @@ static void focus_tilt_back(float* pitch, float pitchChange, bool taken) {
 #define FOCUS_JUMP 600            // no enemy moves this far in a frame: the slot holds another one now
 s32 gDbgFocusPress = 0; // debug (poke.py): presses to add
 u8* gDbgFocusTarget;     // debug (peek.py): the actor locked onto
+f32 gDbgLookX = 0.0f, gDbgLookY = 0.0f; // debug (poke.py): camera movement to add
 static void focus_handle_presses(u8* player, s32 cameraYaw) {
     static u8* tracked = NULL; // the target of the last frame, its type and place
     static u16 trackedType;
@@ -1542,7 +1562,7 @@ static bool focus_switch_part(u8* player, s32 dir, bool vertical) {
     return TRUE;
 }
 
-// A right stick flick while locked moves to the target's next part that way, or else (sideways) to the nearest enemy
+// A right stick flick while locked moves to the target's next part that way, or else to the nearest enemy
 // on that side; returns the yaw to the locked point.
 static s32 focus_flick(u8* player, float yawChange, float pitchChange) {
     s32 point[3];
@@ -1561,7 +1581,16 @@ static s32 focus_flick(u8* player, float yawChange, float pitchChange) {
         }
         sFocusSwitchCooldown = 12;
     } else if (pitchChange > FOCUS_SWITCH_STICK_PITCH || pitchChange < -FOCUS_SWITCH_STICK_PITCH) {
-        focus_switch_part(player, pitchChange > 0.0f ? 1 : -1, TRUE);
+        s32 dir = pitchChange > 0.0f ? 1 : -1;
+        if (!focus_switch_part(player, dir, TRUE)) {
+            u8* next = focus_pick_side_ex(player, func_80032664_DA64(*(s16*)(sFocusTarget + 0x14) - PLAYER_POS_X(player),
+                                                                     *(s16*)(sFocusTarget + 0x18) - PLAYER_POS_Z(player)),
+                                          dir > 0 ? FOCUS_DOWN : FOCUS_UP, FALSE); // it may be off the screen
+            if (next != NULL) {
+                sFocusTarget = next;
+                sFocusPart = -1;
+            }
+        }
         sFocusSwitchCooldown = 12;
     }
     focus_point(sFocusTarget, FOCUS_TARGET_HEIGHT, point);
@@ -1836,6 +1865,8 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
 
     // Always consume the input so none of it is applied late once Mega Man can move again.
     recomp_get_mouse_camera_deltas(&dx, &dy);
+    dx += gDbgLookX;
+    dy += gDbgLookY;
     wheel = recomp_get_mouse_camera_wheel();
 
     // First person stays on while the game walks Mega Man through a door (input locked, camera not scripted), so the
@@ -1864,8 +1895,8 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
         s32 eyeY = PLAYER_POS_Y(player) - FIRST_PERSON_EYE_HEIGHT;
         s32 eyeZ = PLAYER_POS_Z(player);
 
-        bool fpAimHeld = recomp_get_mouse_camera_aim() != 0;
-        sFpAimHeld = fpAimHeld || gDbgForceAim;
+        bool fpAimHeld = recomp_get_mouse_camera_aim() != 0 || gDbgForceAim;
+        sFpAimHeld = fpAimHeld;
         float fpBlend;
 
         // L2 in first person: zoom in (narrower view) and slow the look down for precise aiming, and pull the
@@ -1875,8 +1906,8 @@ static void mouse_camera_update(Vec3i* target, s32* distance, s32* yaw, s32* pit
             sFpAimBlend = 0.0f;
         }
         fpBlend = sFpAimBlend * sFpAimBlend * (3.0f - 2.0f * sFpAimBlend);
-        yawChange *= 1.0f - FP_AIM_SLOWDOWN * fpBlend;
-        pitchChange *= 1.0f - FP_AIM_SLOWDOWN * fpBlend;
+        yawChange *= 1.0f - (armed ? FP_AIM_SLOWDOWN : 1.0f - LOOK_TURN_SCALE) * fpBlend;
+        pitchChange *= 1.0f - (armed ? FP_AIM_SLOWDOWN : 1.0f - LOOK_TURN_SCALE) * fpBlend;
         sAimFovZoom = 1.0f + FP_AIM_FOV_ZOOM * fpBlend;
 
         focus_handle_presses(player, PLAYER_YAW(player) + 0x800);
@@ -2205,6 +2236,7 @@ static const PromptList sPromptLists[] = {
 #define PROMPT_FADE_START 450
 // How far above the target's origin the icon floats (-Y is up).
 #define PROMPT_HEIGHT 110
+#define PROMPT_HEAD 55 // above the highest joint of who talks
 
 typedef struct {
     s16 pos[3];
@@ -2269,6 +2301,7 @@ static s16* prompt_target_pos(u8* target, PromptKind kind) {
 }
 
 static bool dialog_box_active(void);
+static void text_icon_widths(void);
 
 static void interact_prompt_update(void) {
     u8* player = D_802049B0_1DFDB0;
@@ -2353,7 +2386,9 @@ static void interact_prompt_update(void) {
                 continue;
             }
             out[count].pos[0] = pos[0];
-            out[count].pos[1] = pos[1] - PROMPT_HEIGHT;
+            // Over the head of who talks, whatever their size (the highest joint is the base of the head).
+            out[count].pos[1] = list->kind == PROMPT_TALK ? actor_top_y(entry, PROMPT_HEIGHT - PROMPT_HEAD) - PROMPT_HEAD
+                                                          : pos[1] - PROMPT_HEIGHT;
             out[count].pos[2] = pos[2];
             out[count].kind = list->kind;
             out[count].active = entry == activeTarget;
@@ -2408,6 +2443,7 @@ void func_80094154_6F554(void);
 #define PAD_C_DOWN 0x0004
 #define PAD_C_LEFT 0x0002
 #define PAD_C_UP 0x0008
+#define PAD_C_RIGHT 0x0001
 #define PAD_START 0x1000
 static bool sMenuIsMap;
 #define MENU_CALLBACKS (*(volatile u32*)0x801D90C0) // non-zero while the pause menu or the map is open (pausefind.py)
@@ -2520,17 +2556,17 @@ static void enable_msg_choice_cancel(void) {
 
 // A page is up and the game waits for the player (op 0x9F, the game's own small arrow). Boxes that turn their pages by
 // themselves (0x00040000) go through the same op, so they are left out.
-static bool msg_page_waiting(void) {
+static const u8* msg_page_waiting(void) { // the window, or NULL
     s32 i;
     for (i = 0; i < 4; i++) {
         u32 win = MSG_WIN_BASE + (u32)i * MSG_WIN_STRIDE;
         u32 sp = *(volatile u32*)(win + 0x6C);
         if ((*(volatile u32*)win & 0x81040000u) == 0x81000000u && (sp & 0xFF000000u) == 0x80000000u &&
             *(volatile u8*)sp == 0x9F) {
-            return TRUE;
+            return (const u8*)win;
         }
     }
-    return FALSE;
+    return NULL;
 }
 
 // The support car's weapon screens park their boxes (op 0x95) while the player picks: a menu, not a talk.
@@ -2712,6 +2748,7 @@ RECOMP_PATCH void func_80093140_6E540(u8* pads) {
             recomp_set_pad_menu(pad_menu_context());
             gGameplay = recomp_get_gameplay();
             options_strafe_text();
+            text_icon_widths();
             gHdTextures = recomp_get_hd_textures();
         }
         // gDbgPadOn = 2 injects the buttons as bound (before the modern layout), 1 as the game sees them.
@@ -3365,7 +3402,8 @@ static void draw_megaman_part(u8* player, PsxMatrix* view, s32 bone, s32 part, u
     }
     // First person arms (see sFpArmBones): kept pose while walking or for the other arm, plus the view offsets.
     // Only while the buster is up (aimed or firing): the other arm also plays the special weapons, left as they are.
-    if (view == &sViewmodelView && gFpArmHold && fp_arm_slot(bone) >= 0 && (sFpAimHeld || fp_buster_active(player))) {
+    if (view == &sViewmodelView && gFpArmHold && fp_arm_slot(bone) >= 0 &&
+        ((sFpAimHeld && PLAYER_COMBAT_STATE(player) != 0) || fp_buster_active(player))) {
         s32 i = fp_arm_slot(bone);
         bool buster = bone >= 6;
         bool busterUp = TRUE;
@@ -4527,7 +4565,8 @@ static void menu_legend_draw(void) {
     s32 style = recomp_get_prompt_style();
 
     // Game Over takes no buttons. Its state stays set on the title that follows, so tell them apart by the main task.
-    if (!gModernPad || (D_801BC3E8_1977E8 == 9 && *(volatile u32*)0x801BBAF0 != 0x8005D240)) {
+    // The settings menu has a legend of its own, in the same place.
+    if (!gModernPad || (D_801BC3E8_1977E8 == 9 && *(volatile u32*)0x801BBAF0 != 0x8005D240) || (style >> 25 & 1)) {
         return;
     }
     if (MENU_CALLBACKS != 0 && !SUPPORT_CAR_OPEN) {
@@ -4564,28 +4603,153 @@ static void menu_legend_draw(void) {
     gDPSetTextureLUT(D_801A90F0_1844F0++, G_TT_NONE);
 }
 
+// Button icons in the game's text. The game writes the buttons of the N64 as letters of its font (12x12 pixels); the
+// button that does it now is drawn in their place, whatever it is bound to. A menu reads A and B from other buttons than
+// the game does (modern_pad): a text that asks for a choice (0xCE, 0xD9, 0xE9...) shows those.
+#define FONT_CELL 12
+#define FONT_CHAR_WIDTH ((u8*)0x800B0B0C) // of each character
+#define TPAGE_NOW (*(volatile u16*)0x800A8850)
+extern s32 D_80193C30_16F030;
+typedef struct {
+    u8 u, v, code; // place in the font and code in the text
+    u8 width;      // the original one
+    u32 pad;       // PAD_* or PROMPT_LOCK_ON, 0 = part of "Z+R", which is a single button
+} TextIcon;
+#define TEXT_ICON_PLUS 7
+static const TextIcon sTextIcons[] = {
+    { 24, 48, 0x56, 12, PAD_A },    { 36, 48, 0x57, 12, PAD_B },      { 0, 48, 0x54, 12, PAD_C_DOWN },
+    { 12, 48, 0x55, 12, PAD_C_LEFT }, { 60, 72, 0x83, 9, PAD_C_UP },  { 72, 72, 0x7E, 7, PROMPT_LOCK_ON },
+    { 60, 48, 0x59, 12, PAD_L },    { 156, 48, 0x61, 11, PROMPT_LOCK_ON }, { 48, 48, 0x58, 12, 0 }, { 72, 48, 0x5A, 12, 0 },
+};
+#define TEXT_ICONS ((s32)(sizeof(sTextIcons) / sizeof(sTextIcons[0])))
+
+static bool text_asks_choice(void) {
+    s32 i, k;
+    if (any_msg_choice_open() || TITLE_SCREEN_ACTIVE) {
+        return TRUE;
+    }
+    // Still being typed: the question is further on in the same page.
+    for (i = 0; i < 4; i++) {
+        u32 win = MSG_WIN_BASE + (u32)i * MSG_WIN_STRIDE;
+        const u8* text = *(const u8**)(win + 0x6C);
+        if ((*(volatile u32*)win & 0x80000000u) == 0 || ((u32)text & 0xFF000000u) != 0x80000000u) {
+            continue;
+        }
+        for (k = 0; k < 160 && text[k] != 0x9F; k++) {
+            if (text[k] == 0xCE || text[k] == 0xE9) {
+                return TRUE;
+            }
+        }
+    }
+    return FALSE;
+}
+
+// The button of an icon: its glyph, or its key in label. -1: nothing is bound to it, or the prompt pack draws it better
+// (strafing has two keys).
+static s32 text_icon_binding(const TextIcon* icon, bool choice, char* label) {
+    bool keyboard = (recomp_get_prompt_style() & 0xFF) == 2;
+    u32 pad = icon->pad;
+    if (choice && pad == PAD_A) {
+        pad = PAD_C_DOWN;
+    } else if (choice && pad == PAD_B) {
+        pad = keyboard ? PAD_Z : PAD_A;
+    }
+    return keyboard && pad == PAD_L ? -1 : recomp_get_prompt_binding(pad | PROMPT_MOUSE_FIRST, label);
+}
+
+// Room for the icons in the line: keys with long names are wider than a letter.
+static void text_icon_widths(void) {
+    static bool changed = FALSE;
+    bool on = gModernPad && (gGameplay & GAMEPLAY_MODERN_LAYOUT), keyboard, choice;
+    s32 i;
+    if (on ? !any_msg_window_open() : !changed) {
+        return;
+    }
+    changed = on;
+    keyboard = on && (recomp_get_prompt_style() & 0xFF) == 2;
+    choice = keyboard && text_asks_choice();
+    for (i = 0; i < TEXT_ICONS; i++) {
+        char label[PROMPT_LABEL_SIZE];
+        s32 width = sTextIcons[i].width;
+        if (on && i != TEXT_ICON_PLUS) {
+            width = sTextIcons[i].pad != 0 ? FONT_CELL : 0;
+            if (keyboard && width != 0 && text_icon_binding(&sTextIcons[i], choice, label) >= 0) {
+                s32 cap = key_cap_width(label) / 4 + 2;
+                width = cap > width ? cap : width;
+            }
+        }
+        FONT_CHAR_WIDTH[sTextIcons[i].code] = (u8)width;
+    }
+}
+
+// Start of the draw of a sprite (us.rev1.toml hook in func_8002CB20): TRUE when it was a button and is done.
+bool text_icon_draw(const u8* sprite) {
+    static s16 zrX = 0, zrY = 0; // the last Z or R, to tell the "+" of "Z+R" from any other
+    s16 x = *(const s16*)(sprite + 8), y = *(const s16*)(sprite + 0xA);
+    s32 i, glyph, style;
+    char label[PROMPT_LABEL_SIZE];
+
+    if (!gModernPad || !(gGameplay & GAMEPLAY_MODERN_LAYOUT) || (sprite[0xD] != 48 && sprite[0xD] != 72) ||
+        (TPAGE_NOW & 0x1F) != 0x1F || !(sprite[0xE] & 0x80) || *(const u16*)(sprite + 0x10) != FONT_CELL) {
+        return FALSE;
+    }
+    for (i = 0; i < TEXT_ICONS && (sTextIcons[i].u != sprite[0xC] || sTextIcons[i].v != sprite[0xD]); i++) {
+    }
+    if (i == TEXT_ICONS) {
+        return FALSE;
+    }
+    if (sTextIcons[i].pad == 0) {
+        zrX = x;
+        zrY = y;
+        return TRUE;
+    }
+    if (i == TEXT_ICON_PLUS && (y != zrY || x - zrX > FONT_CELL || zrX - x > FONT_CELL)) {
+        return FALSE;
+    }
+    glyph = text_icon_binding(&sTextIcons[i], text_asks_choice(), label);
+    if (glyph < 0) {
+        return FALSE;
+    }
+    style = recomp_get_prompt_style();
+    gDPPipeSync(D_801A90F0_1844F0++);
+    gDPSetCycleType(D_801A90F0_1844F0++, G_CYC_1CYCLE);
+    gDPSetRenderMode(D_801A90F0_1844F0++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
+    if ((style & 0xFF) == 2) {
+        s32 room = FONT_CHAR_WIDTH[sTextIcons[i].code] * 4 - key_cap_width(label);
+        draw_key_cap((x * 4 + (room > 0 ? room / 2 : 0)) & ~3, (y + FONT_CELL / 2) * 4 + 2, label, 255);
+    } else {
+        draw_pad_glyph((x + FONT_CELL / 2) * 4, (y + FONT_CELL / 2) * 4, FONT_CELL * 4, (style & 0xFF) == 0,
+                       ((style >> 24) & 1) != 0, glyph, 255);
+    }
+    gDPPipeSync(D_801A90F0_1844F0++);
+    D_80193C30_16F030 = -1; // the next sprite sets its own state up again
+    return TRUE;
+}
+
 // Dialogue "continue" prompt: while any text box (NPC, tutorial or sign) has finished typing and waits for the player,
-// the button bound to advance text (C-Down) bobs in the lower right corner.
+// the button bound to advance text (C-Down) bobs inside the box, beside the game's little arrow (func_80063110: 8x8, on
+// the lower right corner of the text).
 #define DIALOG_TYPING_BYTE (*(volatile u8*)0x801ADC8F)
 #define DIALOG_WAITING_VALUE 160
-#define DIALOG_PROMPT_X 287
-#define DIALOG_PROMPT_Y 214
+#define DIALOG_PROMPT_SIZE 56 // quarter pixels
 static u32 sDialogPromptFrames = 0;
 
 static void dialog_prompt_draw(void) {
-    s32 cx, cy, style, glyph;
+    s32 right, cy, style, glyph;
     char label[PROMPT_LABEL_SIZE];
+    const u8* win;
     u8 alpha;
 
-    if (!dialog_box_active() || !msg_page_waiting()) {
+    win = dialog_box_active() ? msg_page_waiting() : NULL;
+    if (win == NULL) {
         sDialogPromptFrames = 0;
         return;
     }
     sDialogPromptFrames++;
     // Fade in, then bob down and up by a pixel every half second.
     alpha = sDialogPromptFrames > 8 ? 255 : (u8)(sDialogPromptFrames * 32);
-    cx = DIALOG_PROMPT_X;
-    cy = DIALOG_PROMPT_Y + (((sDialogPromptFrames / 15) & 1) ? 1 : 0);
+    right = (*(const s16*)(win + 8) + win[0x7E] * FONT_CELL - 6) * 4; // two pixels before the arrow
+    cy = (*(const s16*)(win + 0xA) + win[0x7F] * FONT_CELL + (((sDialogPromptFrames / 15) & 1) ? 1 : 0)) * 4;
 
     gDPPipeSync(D_801A90F0_1844F0++);
     gDPSetScissor(D_801A90F0_1844F0++, G_SC_NON_INTERLACE, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -4596,11 +4760,11 @@ static void dialog_prompt_draw(void) {
     style = recomp_get_prompt_style();
     glyph = recomp_get_prompt_binding(PAD_C_DOWN, label);
     if (glyph >= 0 && (style & 0xFF) == 2) {
-        draw_key_cap((cx * 4 + 2 - key_cap_width(label) / 2) & ~3, cy * 4 + 2, label, alpha);
+        draw_key_cap(right - key_cap_width(label), cy + 2, label, alpha);
     } else if (glyph >= 0) {
         bool sony = (style & 0xFF) == 0;
         bool dualsense = ((style >> 24) & 1) != 0;
-        draw_pad_glyph(cx * 4 + 2, cy * 4 + 2, KEY_SIZE + 8, sony, dualsense, glyph, alpha);
+        draw_pad_glyph(right - DIALOG_PROMPT_SIZE / 2, cy, DIALOG_PROMPT_SIZE, sony, dualsense, glyph, alpha);
     }
     gDPPipeSync(D_801A90F0_1844F0++);
 }

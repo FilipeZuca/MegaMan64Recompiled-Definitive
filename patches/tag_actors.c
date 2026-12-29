@@ -50,6 +50,25 @@ RECOMP_PATCH void func_8003A7CC_15BCC(void) {
     }
 }
 
+// Draws Roll and Data inside the support car. Without a tag they counted as scenery: their faces got the bumps of the walls,
+// they cast no shadow and moved at the 30 frames of the game.
+#define CAR_ROLL (*(NPCActor**)0x8017B7B0)
+#define CAR_DATA (*(NPCActor**)0x8017B7B4)
+#define CAR_MENU ((u8*)0x801BC1C0) // the menu, the entry and its step
+static void draw_car_actor(NPCActor* actor) {
+    gCurrGfxTag = TAG_ACTOR(actor);
+    gCurrentActorTag = TAG_ACTOR(actor);
+    func_8003A2EC_156EC(actor);
+    gCurrentActorTag = 0;
+}
+
+RECOMP_PATCH void func_8005974C_34B4C(void) {
+    if (CAR_MENU[0] != 3 || CAR_MENU[1] != 5 || (CAR_MENU[2] != 2 && CAR_MENU[2] != 3)) {
+        draw_car_actor(CAR_ROLL);
+    }
+    draw_car_actor(CAR_DATA);
+}
+
 //process_static_actors
 RECOMP_PATCH void func_8003A9C4_15DC4(void) {
     StaticActor *actor;

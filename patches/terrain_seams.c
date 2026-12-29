@@ -242,3 +242,285 @@ void terrain_tree_fill(u32* part, u8* vertices, u8* lists) {
         gEXPopCombineMode(D_801A90F0_1844F0++);
     }
 }
+
+// A few sidewalks have a piece of floor, such as a curb, at the same height as a larger one that is drawn over it, without the
+// decal mode the other pieces like it use. The two fight for each pixel and flicker. The small one goes one unit above.
+#define FLOOR_TRIANGLES 128
+#define FLOOR_MODELS 256
+#define FLOOR_DECALS 0x03000000 // the game's display list before the pieces painted on others
+typedef struct {
+    Vtx* v[3];
+    s32 y;
+    s32 up; // 1 = a floor, -1 = a ceiling
+    bool covered;
+} FloorTriangle;
+typedef struct {
+    u32* parts;
+    u32 sum;
+    Vtx* moved; // one of the vertices, to notice that the area was loaded again
+    s32 y;
+} FloorModel;
+static FloorTriangle sFloors[FLOOR_TRIANGLES];
+static FloorModel sFloorModels[FLOOR_MODELS];
+s32 gHiddenFloors = 1; // live: 0 leaves them alone
+
+static float floor_side(const Vtx* a, const Vtx* b, float x, float z) {
+    return (b->v.ob[0] - a->v.ob[0]) * (z - a->v.ob[2]) - (b->v.ob[2] - a->v.ob[2]) * (x - a->v.ob[0]);
+}
+
+static bool floor_covers(const FloorTriangle* t, float x, float z) {
+    float a = floor_side(t->v[0], t->v[1], x, z), b = floor_side(t->v[1], t->v[2], x, z), c = floor_side(t->v[2], t->v[0], x, z);
+    return (a >= -1.0f && b >= -1.0f && c >= -1.0f) || (a <= 1.0f && b <= 1.0f && c <= 1.0f);
+}
+
+// Whether the floors that are drawn after one cover all of it: its corners, the middle of its sides and its middle.
+static bool floor_covered(s32 index, s32 count) {
+    static const float points[7][3] = { { 0.96f, 0.02f, 0.02f }, { 0.02f, 0.96f, 0.02f }, { 0.02f, 0.02f, 0.96f }, { 0.49f, 0.49f, 0.02f },
+        { 0.49f, 0.02f, 0.49f }, { 0.02f, 0.49f, 0.49f }, { 0.34f, 0.33f, 0.33f } };
+    const FloorTriangle* t = &sFloors[index];
+    s32 i, j;
+    for (i = 0; i < 7; i++) {
+        float x = 0.0f, z = 0.0f;
+        for (j = 0; j < 3; j++) {
+            x += points[i][j] * t->v[j]->v.ob[0];
+            z += points[i][j] * t->v[j]->v.ob[2];
+        }
+        for (j = index + 1; j < count; j++) {
+            if (sFloors[j].up == t->up && sFloors[j].y == t->y && floor_covers(&sFloors[j], x, z)) {
+                break;
+            }
+        }
+        if (j == count) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+// Reads the triangles of a model. The first time keeps its floors and returns how many there are; the second one keeps the
+// covered floors where they are if something else uses their vertices.
+static s32 read_floors(u32* parts, s32 partCount, u8* vertices, u8* lists, bool check) {
+    static const u8 order[3] = { 1, 2, 4 };
+    Vtx* loaded[64];
+    s32 part, i, j, k, floors = 0, count = 0;
+    for (i = 0; i < 64; i++) {
+        loaded[i] = (Vtx*)vertices;
+    }
+    for (part = 0; part < partCount; part++, parts += 5) {
+        for (i = 0; i < 3; i++) {
+            bool decals = FALSE;
+            Gfx* g = parts[order[i]] != 0 ? (Gfx*)(lists + parts[order[i]]) : NULL;
+            for (; g != NULL && g->words.w0 >> 24 != G_ENDDL; g++) {
+                u32 command = g->words.w0 >> 24;
+                if (command == G_DL) {
+                    decals = g->words.w1 == FLOOR_DECALS;
+                } else if (command == G_SETOTHERMODE_L) {
+                    decals = (g->words.w1 & ZMODE_DEC) == ZMODE_DEC;
+                } else if (command == G_VTX) {
+                    s32 vertexCount = (g->words.w0 >> 12) & 0xFF, first = ((g->words.w0 & 0xFF) >> 1) - vertexCount;
+                    for (j = 0; j < vertexCount && first >= 0 && first + j < 64; j++) {
+                        loaded[first + j] = (Vtx*)(vertices + (g->words.w1 & 0xFFFFFF)) + j;
+                    }
+                } else if (command == G_TRI1 || command == G_TRI2) {
+                    for (k = 0; k < (command == G_TRI2 ? 2 : 1); k++) {
+                        u32 word = k == 0 ? g->words.w0 : g->words.w1;
+                        Vtx* v[3];
+                        float side;
+                        for (j = 0; j < 3; j++) {
+                            v[j] = loaded[((word >> (16 - 8 * j)) & 0xFF) >> 1 & 63];
+                        }
+                        side = floor_side(v[0], v[1], v[2]->v.ob[0], v[2]->v.ob[2]);
+                        if (!decals && v[0]->v.ob[1] == v[1]->v.ob[1] && v[0]->v.ob[1] == v[2]->v.ob[1] && side != 0.0f && floors < FLOOR_TRIANGLES) {
+                            if (!check) {
+                                for (j = 0; j < 3; j++) {
+                                    sFloors[floors].v[j] = v[j];
+                                }
+                                sFloors[floors].y = v[0]->v.ob[1];
+                                sFloors[floors].up = side > 0.0f ? 1 : -1;
+                            }
+                            if (sFloors[floors++].covered && check) {
+                                continue;
+                            }
+                        }
+                        for (count = 0; check && count < FLOOR_TRIANGLES && sFloors[count].v[0] != NULL; count++) {
+                            for (j = 0; j < 9; j++) {
+                                if (sFloors[count].v[j / 3] == v[j % 3]) {
+                                    sFloors[count].covered = FALSE;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return floors;
+}
+
+// Hook in us.rev1.toml, before func_8007E8D4 draws a terrain model. Each part = flags, then the offsets of its display lists.
+void terrain_hidden_floors(u32* parts, s32 partCount, u8* vertices, u8* lists) {
+    FloorModel* model;
+    u32 sum = partCount, slot = ((u32)parts >> 2) % FLOOR_MODELS;
+    s32 i, j, count;
+    if (!gHiddenFloors) {
+        return;
+    }
+    for (i = 0; i < partCount * 5; i++) {
+        sum = (sum << 5 | sum >> 27) ^ parts[i];
+    }
+    for (i = 0; i < 8 && sFloorModels[slot].parts != NULL && sFloorModels[slot].parts != parts; i++) {
+        slot = (slot + 1) % FLOOR_MODELS;
+    }
+    model = &sFloorModels[slot];
+    if (model->parts == parts && model->sum == sum && (model->moved == NULL || model->moved->v.ob[1] == model->y)) {
+        return;
+    }
+    model->parts = parts;
+    model->sum = sum;
+    model->moved = NULL;
+    bzero(sFloors, sizeof(sFloors));
+    count = read_floors(parts, partCount, vertices, lists, FALSE);
+    for (i = 0; i < count; i++) {
+        sFloors[i].covered = floor_covered(i, count);
+    }
+    for (i = 0; i < 3; i++) { // one that stays can make others stay
+        read_floors(parts, partCount, vertices, lists, TRUE);
+    }
+    for (i = 0; i < count; i++) {
+        for (j = 0; sFloors[i].covered && j < 3; j++) {
+            model->moved = sFloors[i].v[j];
+            model->y = model->moved->v.ob[1] = sFloors[i].y - sFloors[i].up;
+        }
+    }
+}
+
+// The game moves conveyor belts and the like by copying a picture over itself one row further each time. That way it never matches
+// its HD version, and the row that the pieces leave out travels through it, so its lines blink at the seams. While the terrain
+// draws one, the picture stays still in memory and the pieces show it from another row, all of it, going around.
+#define AREA (*(u16*)0x801BC438) // scene and area
+#define ROLL_FRAMES (*(u32*)0x8016281C)
+#define ROLL_COUNT 8
+typedef struct {
+    s16 x, y, width, rows; // in the texture memory of the PlayStation, as the game counts them: 4 texels by unit of x
+    s16 offset;            // the row that must be on top
+    s16 copied;            // the one that is on top in memory
+    u16 area;
+    u32 drawn; // the last frame that the terrain used it
+} TextureRoll;
+static TextureRoll sRolls[ROLL_COUNT];
+s32 gTextureRolls = 1; // live: 0 leaves them to the game
+
+void func_8002FDF4_B1F4(s16* block, s32 x, s32 y); // Copies a block (x, y, width, height) of the texture memory.
+
+static TextureRoll* find_roll(s32 x, s32 y) {
+    TextureRoll* spare = sRolls;
+    s32 i;
+    for (i = 0; i < ROLL_COUNT; i++) {
+        TextureRoll* roll = &sRolls[i];
+        if (roll->rows == 0 || roll->area != AREA) {
+            spare = roll;
+        } else if (roll->x == x && roll->y == y) {
+            return roll;
+        }
+    }
+    bzero(spare, sizeof(*spare));
+    return spare;
+}
+
+// Hook in us.rev1.toml, at the start of func_8002FDF4. A turn of a picture is two copies: from the row on top to the end, and then
+// from the start to that row. Returns whether there is nothing to copy.
+bool texture_roll(s16* block, s32 x, s32 y) {
+    static bool still = FALSE;
+    s32 rows = block[2] * 4, offset;
+    TextureRoll* roll;
+    x = (s16)x;
+    y = (s16)y;
+    if (!gTextureRolls || (rows != 32 && rows != 64) || block[3] <= 0) {
+        return FALSE;
+    }
+    offset = block[1] & (rows - 1);
+    if (offset == 0 && (y & (rows - 1)) + block[3] == rows && block[3] < rows) {
+        return still; // the second one
+    }
+    still = FALSE;
+    if (offset + block[3] != rows || (y & (rows - 1)) != 0) {
+        return FALSE;
+    }
+    roll = find_roll(x, y);
+    roll->x = x;
+    roll->y = y;
+    roll->width = block[2];
+    roll->rows = rows;
+    roll->area = AREA;
+    roll->offset = offset;
+    if (roll->drawn + 2 < ROLL_FRAMES || roll->drawn > ROLL_FRAMES) {
+        roll->copied = offset;
+    } else if (roll->copied != 0 && offset != 0) {
+        s16 whole[4] = { x, block[1] - offset, block[2], rows };
+        roll->copied = 0;
+        func_8002FDF4_B1F4(whole, x, y);
+        still = TRUE;
+    } else {
+        roll->copied = 0;
+        still = offset != 0;
+    }
+    return still;
+}
+
+// The display list to draw instead of one of a terrain part.
+static Gfx* rolled_list(u32 part, Gfx* list, TextureRoll* roll) {
+    s32 scale = part & 0x80000000 ? 1 : 2; // a small page has everything at half the size
+    s32 left = (roll->x & 0x3F) * 4 / scale, right = left + roll->width * 4 / scale;
+    s32 top = (roll->y & 0xFF) / scale, rows = roll->rows / scale;
+    s32 row = (rows * 4 - (roll->offset - roll->copied) * 4 / scale) & (rows * 4 - 1);
+    Gfx* jump = D_801A90F0_1844F0;
+    Gfx* copy = jump + 1;
+    Gfx* load = NULL;
+    Gfx* g;
+    s32 count, turned = 0;
+    for (count = 0; list[count].words.w0 >> 24 != G_ENDDL; count++) {
+        if (list[count].words.w0 >> 24 == G_BRANCH_Z) {
+            return list;
+        }
+    }
+    for (g = copy; g <= copy + count; g++) {
+        *g = list[g - copy];
+        if (g->words.w0 >> 24 == G_LOADTILE) {
+            load = g;
+        } else if (g->words.w0 >> 24 == G_SETTILESIZE && load != NULL && g[-1].words.w0 >> 24 == G_SETTILE) {
+            s32 s = (g->words.w0 >> 14) & 0x3FF, t = (g->words.w0 >> 2) & 0x3FF;
+            if (s >= left && s < right && t >= top && t < top + rows) {
+                load->words.w0 = (load->words.w0 & ~0xFFF) | top << 2;
+                load->words.w1 = (load->words.w1 & ~0xFFF) | (top + rows - 1) << 2;
+                g[-1].words.w1 = (g[-1].words.w1 & ~0xFC000) | (rows == 64 ? 6 : rows == 32 ? 5 : 4) << 14;
+                g->words.w0 = (g->words.w0 & ~0xFFF) | (top * 4 + row);
+                g->words.w1 = (g->words.w1 & ~0xFFF) | (top * 4 + row + (rows - 1) * 4);
+                turned++;
+            }
+        }
+    }
+    if (turned == 0) {
+        return list;
+    }
+    D_801A90F0_1844F0 = copy + count + 1;
+    gSPBranchList(jump, D_801A90F0_1844F0);
+    roll->drawn = ROLL_FRAMES;
+    return copy;
+}
+
+// Hook in us.rev1.toml, before func_8007E8D4 draws one part of a terrain model with the lists in drawn.
+void terrain_rolls(const u32* part, Gfx** drawn) {
+    s32 x = (part[0] & 0xF) << 6, y = (part[0] & 0x10) << 4 | (part[0] & 0x800) >> 2;
+    s32 i;
+    for (i = 0; i < ROLL_COUNT; i++) {
+        TextureRoll* roll = &sRolls[i];
+        if (roll->rows != 0 && roll->area == AREA && (roll->x & ~0x3F) == x && (roll->y & ~0xFF) == y) {
+            if (part[1] != 0) {
+                drawn[0] = rolled_list(part[0], drawn[0], roll);
+            }
+            if (part[2] != 0) {
+                drawn[1] = rolled_list(part[0], drawn[1], roll);
+            }
+        }
+    }
+}

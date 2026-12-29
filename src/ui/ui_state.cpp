@@ -495,6 +495,10 @@ int cont_button_to_key(SDL_ControllerButtonEvent& button) {
     switch (button.button) {
         case recompui::see_game_button:
             return SDLK_v;
+        case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+            return SDLK_PAGEUP;
+        case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+            return SDLK_PAGEDOWN;
         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_DPAD_UP:
             return SDLK_UP;
         case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_DPAD_DOWN:

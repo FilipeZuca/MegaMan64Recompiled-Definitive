@@ -105,6 +105,10 @@
 						<span class="prompt-font-sm">{{nav_help__navigate}}</span>
 					</label>
 					<label>
+						<span>Tabs</span>
+						<span class="prompt-font-sm">{{nav_help__tabs}}</span>
+					</label>
+					<label>
 						<span>Accept</span>
 						<span class="prompt-font-sm">{{nav_help__accept}}</span>
 					</label>

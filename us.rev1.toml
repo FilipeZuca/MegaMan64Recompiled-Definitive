@@ -305,6 +305,12 @@ text = """
 	}
 """
 
+#Draw distance - the ruins (fade to black) have a cap of their own, 0x1900, shorter than their rooms, which appeared piece by piece
+[[patches.instruction]]
+func = "func_8005471C_2FB1C"
+vram = 0x800547BC
+value = 0x24023C00 # addiu $v0, $zero, 0x3C00
+
 #Draw distance - raise the far plane cap from 0x3800 to 0x7000 so the scaled distance isn't clamped back
 [[patches.instruction]]
 func = "func_8005471C_2FB1C"
@@ -849,6 +855,37 @@ text = """
 	}
 """
 
+#Terrain - a terrain model is about to be drawn: floors that another one covers (terrain_seams.c)
+[[patches.hook]]
+func = "func_8007E8D4_59CD4"
+before_vram = 0x8007ECA0
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		ctx->r4 = MEM_W(0x44, savedCtx.r29);
+		ctx->r5 = MEM_W(0x3C, savedCtx.r29);
+		ctx->r6 = ctx->r22;
+		ctx->r7 = MEM_W(0x2C, savedCtx.r29);
+		terrain_hidden_floors(rdram, ctx);
+		*ctx = savedCtx;
+	}
+"""
+
+#Conveyor belts - the game is about to copy a block of texture memory, one step of a picture that turns (terrain_seams.c)
+[[patches.hook]]
+func = "func_8002FDF4_B1F4"
+before_vram = 0x8002FDF4
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		gpr still;
+		texture_roll(rdram, ctx);
+		still = ctx->r2;
+		*ctx = savedCtx;
+		if (still) return;
+	}
+"""
+
 #3D trees - one part of a terrain model is about to be drawn; its display lists without the trees (terrain_trees.c)
 [[patches.hook]]
 func = "func_8007E8D4_59CD4"
@@ -865,6 +902,9 @@ text = """
 		ctx->r6 = MEM_W(savedCtx.r29, 0x2C);
 		ctx->r7 = ADD32(ctx->r29, 0x10);
 		terrain_trees_begin(rdram, ctx);
+		ctx->r4 = savedCtx.r16;
+		ctx->r5 = ADD32(ctx->r29, 0x10);
+		terrain_rolls(rdram, ctx);
 		list1 = MEM_W(0x10, ctx->r29);
 		list2 = MEM_W(0x14, ctx->r29);
 		*ctx = savedCtx;
@@ -1013,3 +1053,17 @@ text = """
 func = "func_802292B8_ovl7"
 before_vram = 0x8022943C
 text = "if (ctx->r3 == 0) goto L_80229448;"
+
+# Button icons in the game's text: drawn as the button bound now (text_icon_draw in mouse_camera.c), not as a letter.
+[[patches.hook]]
+func = "func_8002CB20_7F20"
+before_vram = 0x8002CB20
+text = """
+	{
+		recomp_context savedCtx = *ctx;
+		text_icon_draw(rdram, ctx);
+		int drawn = ctx->r2 != 0;
+		*ctx = savedCtx;
+		if (drawn) return;
+	}
+"""

@@ -23,6 +23,7 @@ static float sSprintSpeed = 0.0f;   // 0..1 share of the extra sprint speed, eas
 static float sWalkRamp = 1.0f;      // Walk speed multiplier while starting to walk.
 static s32 sGlideForward = 0;       // Last forward/side velocity applied, carried on after stopping.
 static s32 sGlideSide = 0;
+static u16 sGlideYaw = 0;           // Heading of that velocity: a side step does not go where he faces.
 static bool sMovedThisFrame = FALSE;
 #define WALK_RAMP_START 0.45f
 #define WALK_RAMP_RATE 0.18f
@@ -85,7 +86,10 @@ void sprint_frame_update(void) {
             sGlideForward = (s32)(sGlideForward * GLIDE_DECAY);
             sGlideSide = (s32)(sGlideSide * GLIDE_DECAY);
             if (sGlideForward * sGlideForward + sGlideSide * sGlideSide > 24 * 24) {
-                func_8006FC34_4B034(player, (s16)sGlideForward, 0, (s16)sGlideSide);
+                u16 facing = *(u16*)(player + 0x56);
+                *(u16*)(player + 0x56) = sGlideYaw;
+                func_8004DA90_28E90(player, sGlideForward, 0, sGlideSide);
+                *(u16*)(player + 0x56) = facing;
             } else {
                 sGlideForward = sGlideSide = 0;
             }
@@ -140,6 +144,7 @@ RECOMP_PATCH void func_8006FC34_4B034(u8* actor, s16 forward, s16 vertical, s16 
         side = (s16)(side * scale);
         sGlideForward = forward;
         sGlideSide = side;
+        sGlideYaw = gAimSteer != 0 ? (u16)gAimSteerYaw : (u16)(*(u16*)(actor + 0x56) - *(u16*)(actor + 0x116));
         sMovedThisFrame = TRUE;
     }
 

@@ -125,11 +125,11 @@ extern "C" void recomp_get_focus_presses(uint8_t* rdram, recomp_context* ctx) {
 }
 
 // Prompt glyph style (0 PlayStation, 1 Xbox, 2 keyboard) in the low byte, and bit 24 = 1 for DualSense (monochrome) vs
-// 0 for DualShock (classic colored).
+// 0 for DualShock (classic colored). Bit 25 = 1 while the settings menu is open over the game.
 extern "C" void recomp_get_prompt_style(uint8_t* rdram, recomp_context* ctx) {
     s32 style = (s32)recomp::get_prompt_style();
     s32 dualsense = recomp::is_dualsense_controller() ? 1 : 0;
-    _return<s32>(ctx, style | (dualsense << 24));
+    _return<s32>(ctx, style | (dualsense << 24) | (recomp::game_input_disabled() << 25));
 }
 
 // What to show for one of the game's buttons (N64 bit) on the device in use, see recomp::get_prompt_binding. The key's
@@ -138,7 +138,9 @@ extern "C" void recomp_get_prompt_binding(uint8_t* rdram, recomp_context* ctx) {
     constexpr size_t label_size = 8;
     gpr out = ctx->r5;
     std::string label;
-    s32 glyph = recomp::get_prompt_binding(recomp::get_input_from_n64_button((uint16_t)_arg<0, u32>(rdram, ctx)), label);
+    u32 button = _arg<0, u32>(rdram, ctx); // PROMPT_LOCK_ON and PROMPT_MOUSE_FIRST in mouse_camera.h
+    s32 glyph = recomp::get_prompt_binding((button & 0x10000) ? recomp::GameInput::LOCK_ON :
+        recomp::get_input_from_n64_button((uint16_t)button), label, (button & 0x20000) != 0);
     for (size_t i = 0; i < label_size; i++) {
         MEM_B(i, out) = i < label.size() && i < label_size - 1 ? label[i] : 0;
     }

@@ -338,8 +338,27 @@
                                 type="range"
                                 min="0"
                                 max="100"
-                                data-attr-style="gameplay_movement == 'Modern' ? 'flex: 1; margin: 0dp; nav-up: #camera_view_third; nav-down: #mouse_camera_fov_input' : 'flex: 1; margin: 0dp; nav-up: #button_layout_modern; nav-down: #mouse_camera_fov_input'"
+                                data-attr-style="gameplay_movement == 'Modern' ? 'flex: 1; margin: 0dp; nav-up: #camera_view_third; nav-down: #stick_sensitivity_input' : 'flex: 1; margin: 0dp; nav-up: #button_layout_modern; nav-down: #stick_sensitivity_input'"
                                 data-value="mouse_sensitivity"
+                            />
+                        </div>
+                    </div>
+
+                    <!-- stick sensitivity -->
+                    <div class="config-option" data-event-mouseover="set_cur_config_index(21)">
+                        <label class="config-option__title">Stick Sensitivity</label>
+                        <div class="config-option__range-wrapper config-option__list">
+                            <label class="config-option__range-label">{{stick_sensitivity}}%</label>
+                            <input
+                                class="nav-vert"
+                                data-event-blur="set_cur_config_index(-1)"
+                                data-event-focus="set_cur_config_index(21)"
+                                id="stick_sensitivity_input"
+                                type="range"
+                                min="0"
+                                max="100"
+                                style="flex: 1; margin: 0dp; nav-up: #mouse_sensitivity_input; nav-down: #mouse_camera_fov_input"
+                                data-value="stick_sensitivity"
                             />
                         </div>
                     </div>
@@ -357,7 +376,7 @@
                                 type="range"
                                 min="45"
                                 max="110"
-                                style="flex: 1; margin: 0dp; nav-up: #mouse_sensitivity_input; nav-down: #first_person_strafe_mode_on"
+                                style="flex: 1; margin: 0dp; nav-up: #stick_sensitivity_input; nav-down: #first_person_strafe_mode_on"
                                 data-value="mouse_camera_fov"
                             />
                         </div>
@@ -435,6 +454,9 @@
                     </p>
                     <p data-if="cur_config_index == 3">
                         Controls how fast the mouse turns and tilts the camera. <b>Setting this to zero will stop the mouse from moving the camera.</b>
+                    </p>
+                    <p data-if="cur_config_index == 21">
+                        Controls how fast the right stick turns and tilts the camera. <b>Setting this to zero will stop the stick from moving the camera.</b>
                     </p>
                     <p data-if="cur_config_index == 4">
                         Applies a deadzone to joystick inputs.

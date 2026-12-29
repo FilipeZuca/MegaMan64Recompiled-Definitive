@@ -100,7 +100,8 @@ namespace recomp {
     bool is_dualsense_controller();
     // What prompts show for an input on the device in use: the glyph index of a controller button (SDL's, then 15/16 for
     // the triggers), or 0 with the key's name (A-Z and 0-9 only, empty if it can't be written) in label. -1 = not bound.
-    int get_prompt_binding(GameInput input, std::string& label);
+    // mouse_first: a mouse button is shown before a key.
+    int get_prompt_binding(GameInput input, std::string& label, bool mouse_first = false);
     // Lock-On presses since the last call, for the target focus.
     int consume_focus_presses();
     void stop_sprint();
@@ -215,12 +216,14 @@ namespace recomp {
     int get_rumble_strength();
     void set_rumble_strength(int strength);
     
-    // Gyro and mouse sensitivities range from 0 to 100.
+    // Gyro, mouse and right stick sensitivities range from 0 to 100.
     int get_gyro_sensitivity();
     int get_mouse_sensitivity();
+    int get_stick_sensitivity();
     int get_joystick_deadzone();
     void set_gyro_sensitivity(int strength);
     void set_mouse_sensitivity(int strength);
+    void set_stick_sensitivity(int strength);
     void set_joystick_deadzone(int strength);
     void apply_joystick_deadzone(float x_in, float y_in, float* x_out, float* y_out);
     void set_right_analog_suppressed(bool suppressed);

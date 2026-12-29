@@ -232,7 +232,7 @@ static std::string key_label(SDL_Scancode key) {
     return label;
 }
 
-int recomp::get_prompt_binding(recomp::GameInput input, std::string& label) {
+int recomp::get_prompt_binding(recomp::GameInput input, std::string& label, bool mouse_first) {
     label.clear();
     if (input == recomp::GameInput::COUNT) {
         return -1;
@@ -243,6 +243,10 @@ int recomp::get_prompt_binding(recomp::GameInput input, std::string& label) {
         for (size_t binding = 0; binding < recomp::bindings_per_input; binding++) {
             const recomp::InputField& field = recomp::get_input_binding(input, binding, recomp::InputDevice::Keyboard);
             const bool key = field.input_type == (uint32_t)InputType::Keyboard;
+            if (mouse_first && field.input_type == (uint32_t)InputType::Mouse) {
+                best = &field;
+                break;
+            }
             if ((key && (best == nullptr || best->input_type != field.input_type || field.input_id == SDL_SCANCODE_TAB)) ||
                 (field.input_type == (uint32_t)InputType::Mouse && best == nullptr)) {
                 best = &field;
@@ -1210,8 +1214,8 @@ void recomp::consume_mouse_camera_deltas(float* x, float* y) {
     *y = cur_delta[1] * sensitivity;
 
     // Right stick, in the same units as mouse counts. The patch turns one count into 12 (yaw) or 8 (pitch) angle
-    // units out of 4096, so 170 counts per second at full tilt is about 180 degrees per second of yaw.
-    constexpr float stick_counts_per_second = 170.0f;
+    // units out of 4096, so 170 counts per second at full tilt (sensitivity 50) is about 180 degrees per second of yaw.
+    const float stick_counts_per_second = 170.0f * (float)recomp::get_stick_sensitivity() / 50.0f;
     constexpr float stick_deadzone = 0.12f;
     if (stale || recomp::game_input_disabled()) {
         return;

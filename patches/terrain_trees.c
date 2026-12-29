@@ -15,13 +15,16 @@ float sinf(float x);
 float cosf(float x);
 
 #define ABS(x) ((x) < 0 ? -(x) : (x))
+#define GAME_FRAMES (*(u32*)0x8016281C) // drawn since the game started
 
 #define TREE_PAGE (*(u8**)0x8017BB14) // texture page of the terrain piece being drawn (4 bit)
 #define TREE_TILE_MATRIX (*(u16**)0x8017BE34) // of the terrain model being drawn, to the view (Mtx)
 // Texels of the trees, the same in the page of every area that has them.
 #define TREE_PAGE_HAS_TREES ((*(u32*)(TREE_PAGE + 200 * 128 + 72) & 0xFFFFFF) == 0x878787)
 #define TREE_LARGE_PAGE 0x80000000 // flag of a part: its page is 256x256
-#define TREE_SMALL_PAGE_HAS_TREES (*(u32*)(TREE_PAGE + 100 * 64 + 36) == 0x88888888) // the others are 128x128, with everything at half the size
+// The others are 128x128, with everything at half the size. Left of the leaves the picture is clear: a page with a flat
+// color there (the library's floor) has no trees.
+#define TREE_SMALL_PAGE_HAS_TREES (*(u32*)(TREE_PAGE + 100 * 64 + 36) == 0x88888888 && *(TREE_PAGE + 100 * 64 + 32) == 0)
 #define TREE_TILE_HALF 0x401 // in the second word of SetTile: the texture coordinates are shifted by one
 #define TREE_NO_LISTS 0x8000 // another one
 // Display lists the game puts around cut out pieces that have two sides, and after them.
@@ -36,9 +39,9 @@ float cosf(float x);
 
 #define TREE_SIDES 16
 #define TREE_SIDES_FAR 8
-#define TREE_FAR 3000 // units from the camera to the trees with less detail
-#define TREE_DISTANT 7000 // and to the ones with leaves only at the ends of their layers
-#define TREE_FLAT 12000 // and to the ones that stay as the game draws them
+#define TREE_LEAVES 4.8f // half of the width of a clump of leaves, in texels
+#define TREE_LEAVES_FAR 6.0f // fewer and larger ones
+s32 gTreeFar = 6000, gTreeFlat = 12000; // units from the camera to the trees with less detail and to the ones that stay as the game draws them
 #define TREE_VIEW 4.0f // half of the width of the view at a distance of 1, with room for the widest screens and fields of view
 #define TREE_VIEW_ROOM 500 // units, for the sides of a tree
 #define TREE_SHADOW_X 0.666f // length of the shadow of something 1 tall (scene_light_direction in rt64_render_context.cpp)
@@ -54,7 +57,9 @@ float cosf(float x);
 #define TREE_TRUNK_RINGS 6
 #define TREE_CLUMPS 320 // of leaves
 #define CLUMP_VERTICES 10
+#define CLUMP_VERTICES_FAR 6 // without the ones that stand behind the middle
 #define CLUMPS_PER_LOAD 3 // the most that fit in the vertex cache
+#define CLUMPS_PER_LOAD_FAR 5
 #define CLUMP_COMMANDS 3 // to draw one
 #define TREE_VERTICES (TREE_CLUMPS * CLUMP_VERTICES + TREE_SIDES * (TREE_LAYERS * 3 + 2 + TREE_TRUNK_RINGS))
 #define TREE_SHADE 192.0f // the vertices of the pictures have this color
@@ -69,7 +74,8 @@ float cosf(float x);
 #define WALL_PICTURE 2 // the first picture of a forest wall
 #define WALL_DEPTH (5 * 256) // a texel to the front of a wall, in 1/256ths of a game unit: it can't reach where one walks
 #define WALL_DEPTH_STEPS 8
-#define WALL_SHADE 195 // of the wall behind its trees, of 255. It fades out from TREE_DISTANT to TREE_FLAT
+#define WALL_SHADE 195 // of the wall behind its trees, of 255. It fades out from WALL_FADE to gTreeFlat
+#define WALL_FADE 7000 // units from the camera
 
 s32 gTrees = -1; // live switch (tools/re/poke.py): -1 = as the menu says
 s32 gTreesLog = 0;
@@ -93,7 +99,7 @@ static const TreePicture sPictures[] = {
 };
 
 #define TREE_PICTURES 4
-#define TREE_KINDS (TREE_SHAPES + 2) // the last two are the far and the distant one
+#define TREE_KINDS (TREE_SHAPES * 2) // the second half are the same shapes with less detail
 #define TREE_MODELS (TREE_PICTURES * 2 * 2 * TREE_KINDS)
 
 typedef struct {
@@ -179,6 +185,7 @@ typedef struct {
 } TreeModel;
 
 static TreeModel sModels[TREE_MODELS];
+static u32 sFrameBuilt; // the last frame that built one of them
 
 // A clump of leaves: a piece of the skin of the tree, bent around it.
 typedef struct {
@@ -197,7 +204,7 @@ static struct {
     s32 center, sign; // of the picture, in units of the texture coordinates
     s32 picture;
     s32 split; // row
-    s32 seed, sides;
+    s32 seed, sides, clumpVertices, clumpsPerLoad;
     float lastShown; // row of the picture at the last ring
     Gfx* leaves;
     TreeClump clumps[TREE_CLUMPS];
@@ -441,18 +448,20 @@ static void add_clump(TreeClump* clump, s32 leaves, bool mirrored, float light) 
                          mirrored ? 2 - column : column, line * 2, light);
     }
     // From the side there would be a gap between the leaves and what they lie on, so more leaves stand behind the middle.
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < sBuild.clumpVertices - 6; i++) {
         add_clump_vertex(clump, 0.0f, (i & 2 ? 0.4f : -0.8f) * clump->size, i & 1 ? CLUMP_DEPTH : 0.0f, leaves, i & 1 ? 1.4f : 0.7f, i & 2 ? 1.4f : 0.5f, light);
     }
 }
 
 static void flush_leaves(s32 count) {
     s32 i;
-    gSPVertex(sBuild.leaves++, sBuild.vertex - count * CLUMP_VERTICES, count * CLUMP_VERTICES, 0);
-    for (i = 0; i < count * CLUMP_VERTICES; i += CLUMP_VERTICES) {
+    gSPVertex(sBuild.leaves++, sBuild.vertex - count * sBuild.clumpVertices, count * sBuild.clumpVertices, 0);
+    for (i = 0; i < count * sBuild.clumpVertices; i += sBuild.clumpVertices) {
         gSP2Triangles(sBuild.leaves++, i, i + 1, i + 3, 0, i + 1, i + 4, i + 3, 0);
         gSP2Triangles(sBuild.leaves++, i + 1, i + 2, i + 4, 0, i + 2, i + 5, i + 4, 0);
-        gSP2Triangles(sBuild.leaves++, i + 6, i + 7, i + 8, 0, i + 7, i + 9, i + 8, 0);
+        if (sBuild.clumpVertices == CLUMP_VERTICES) {
+            gSP2Triangles(sBuild.leaves++, i + 6, i + 7, i + 8, 0, i + 7, i + 9, i + 8, 0);
+        }
     }
 }
 
@@ -465,7 +474,7 @@ typedef struct {
 
 static void add_leaves_row(const TreeLayer* layer, const TreeLeavesRow* leaves, float size, float spacing, float light) {
     float row = leaves->at < 0.0f ? layer->to + leaves->at : (leaves->at > 0.0f ? layer->from + leaves->at : (layer->from + layer->to) * 0.5f);
-    float radius = leaf_radius(layer, row) + leaves->out;
+    float radius = leaf_radius(layer, row) + leaves->out - (size > TREE_LEAVES ? 0.6f * (size - TREE_LEAVES) : 0.0f); // the same outline
     s32 count = (s32)(M_PI * radius / (size * spacing) + 1.0f) * 2;
     s32 i;
     for (i = 0; i < count && sBuild.clumpCount < TREE_CLUMPS; i++) {
@@ -489,14 +498,14 @@ static void add_leaves_row(const TreeLayer* layer, const TreeLeavesRow* leaves, 
             continue;
         }
         add_clump(&clump, leaves->leaves + (tree_noise(seed + 2) > 0.7f), seed >> 3 & 1, light);
-        if (sBuild.clumpCount % CLUMPS_PER_LOAD == 0) {
-            flush_leaves(CLUMPS_PER_LOAD);
+        if (sBuild.clumpCount % sBuild.clumpsPerLoad == 0) {
+            flush_leaves(sBuild.clumpsPerLoad);
         }
     }
 }
 
 // Covers a layer with leaves, from the lowest ones to the ones that lie on them.
-static void add_leaves(s32 index, float size, bool distant) {
+static void add_leaves(s32 index, float size) {
     static const TreeLeavesRow rows[3] = {
         { -2.4f, -0.8f, 0.36f, 2 },
         { 0.0f, -0.8f, 0.34f, 1 }, // halfway
@@ -509,7 +518,7 @@ static void add_leaves(s32 index, float size, bool distant) {
     };
     s32 i;
     const TreeLayer* layer = &sLayers[sBuild.picture][index];
-    for (i = 0; i < (distant && index > 0 ? 1 : 3); i++) {
+    for (i = 0; i < 3; i++) {
         if (index == 0) { // it is small, and smaller at its tip
             size = i == 2 ? 2.8f : 1.0f + 0.2f * (layer->to - layer->from);
         }
@@ -569,8 +578,10 @@ static void build_tree(TreeModel* model, s32 picture, s32 side, s32 high, s32 ki
     sBuild.center = sPictures[picture].center * (TREE_TEXEL / 2);
     sBuild.sign = side ? 1 : -1;
     sBuild.split = high ? TREE_SPLIT_HIGH : TREE_SPLIT;
-    sBuild.seed = (kind < TREE_SHAPES ? kind : 0) * 4096;
+    sBuild.seed = kind % TREE_SHAPES * 4096;
     sBuild.sides = kind < TREE_SHAPES ? TREE_SIDES : TREE_SIDES_FAR;
+    sBuild.clumpVertices = kind < TREE_SHAPES ? CLUMP_VERTICES : CLUMP_VERTICES_FAR;
+    sBuild.clumpsPerLoad = kind < TREE_SHAPES ? CLUMPS_PER_LOAD : CLUMPS_PER_LOAD_FAR;
     sBuild.leaves = model->leaves;
     sBuild.clumpCount = 0;
     sBuild.bodyRings = 0;
@@ -589,10 +600,10 @@ static void build_tree(TreeModel* model, s32 picture, s32 side, s32 high, s32 ki
     }
     join_rings(1);
     for (i = TREE_LAYERS - 1; i >= 0; i--) {
-        add_leaves(i, kind < TREE_SHAPES ? 4.8f : 6.4f, kind == TREE_SHAPES + 1);
+        add_leaves(i, kind < TREE_SHAPES ? TREE_LEAVES : TREE_LEAVES_FAR);
     }
-    if (sBuild.clumpCount % CLUMPS_PER_LOAD != 0) {
-        flush_leaves(sBuild.clumpCount % CLUMPS_PER_LOAD);
+    if (sBuild.clumpCount % sBuild.clumpsPerLoad != 0) {
+        flush_leaves(sBuild.clumpCount % sBuild.clumpsPerLoad);
     }
     gSPEndDisplayList(sBuild.leaves++);
     add_trunk(last->to);
@@ -611,9 +622,19 @@ static TreeModel* tree_model(s32 picture, s32 side, s32 high, s32 kind) {
         paint_leaves();
         sPainted = TRUE;
     }
+    if (!model->built && sFrameBuilt == GAME_FRAMES) { // building many at once would stop the game for a moment: another shape stands in
+        s32 i;
+        for (i = 0; i < TREE_KINDS; i++) {
+            TreeModel* other = &sModels[picture + TREE_PICTURES * (side + 2 * (high + 2 * ((kind + i) % TREE_KINDS)))];
+            if (other->built) {
+                return other;
+            }
+        }
+    }
     if (!model->built) {
         build_tree(model, picture, side, high, kind);
         model->built = TRUE;
+        sFrameBuilt = GAME_FRAMES;
     }
     return model;
 }
@@ -999,9 +1020,9 @@ static Gfx* plain_ground(u32 part, Gfx* list) {
     return plain;
 }
 
+void terrain_trees_begin(u32* part, u8* vertices, u8* lists, Gfx** drawn) {
 // Hook in us.rev1.toml, before func_8007E8D4 draws one part of a terrain model. part = flags, then the offsets of its display
 // lists in lists. Leaves in drawn the ones it must draw, the first with one sided pieces and the second with cut out ones.
-void terrain_trees_begin(u32* part, u8* vertices, u8* lists, Gfx** drawn) {
     s32 i;
     sDrawn = FALSE;
     if (!(gTrees < 0 ? recomp_get_solid_trees() : gTrees) || terrain_palm_begin(part, vertices, lists, drawn)) {
@@ -1036,14 +1057,14 @@ void terrain_trees_begin(u32* part, u8* vertices, u8* lists, Gfx** drawn) {
         sCamera[i] = -(tile_matrix(i, 0) * tile_matrix(3, 0) + tile_matrix(i, 1) * tile_matrix(3, 1) + tile_matrix(i, 2) * tile_matrix(3, 2));
     }
     // From the inside a model is only the back of its leaves, so the pictures come back while the camera is in one.
-    if (sDrawn && (nearest_tree() > TREE_FLAT || camera_in_tree())) {
+    if (sDrawn && (nearest_tree() > gTreeFlat || camera_in_tree())) {
         sDrawn = FALSE;
         for (i = 0; i < 2; i++) {
             drawn[i] = (Gfx*)(lists + part[1 + i]);
         }
     }
     if (sDrawn) {
-        s32 shade = WALL_SHADE + (s32)((255 - WALL_SHADE) * (nearest_tree() - TREE_DISTANT) / (TREE_FLAT - TREE_DISTANT));
+        s32 shade = WALL_SHADE + (s32)((255 - WALL_SHADE) * (nearest_tree() - WALL_FADE) / (gTreeFlat - WALL_FADE));
         shade = shade < WALL_SHADE ? WALL_SHADE : shade;
         gEXPushEnvColor(D_801A90F0_1844F0++);
         gDPSetEnvColor(D_801A90F0_1844F0++, shade, shade, shade, 255);
@@ -1100,7 +1121,7 @@ void terrain_trees_end(void) {
         Tree* tree = &sTrees[i];
         u32 seed = tree_random(tree_random(sTileTag) ^ (u32)tree->x << 16 ^ (u16)tree->z);
         float distance = camera_distance(tree);
-        s32 kind = distance > TREE_DISTANT ? TREE_SHAPES + 1 : (distance > TREE_FAR ? TREE_SHAPES : seed % TREE_SHAPES);
+        s32 kind = seed % TREE_SHAPES + (distance > gTreeFar ? TREE_SHAPES : 0);
         TreeModel* model = NULL;
         Mtx* matrix;
         if (tree->picture >= WALL_PICTURE) {

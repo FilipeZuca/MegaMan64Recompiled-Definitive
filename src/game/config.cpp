@@ -236,6 +236,7 @@ bool save_general_config(const std::filesystem::path& path) {
     config_json["rumble_strength"] = recomp::get_rumble_strength();
     config_json["gyro_sensitivity"] = recomp::get_gyro_sensitivity();
     config_json["mouse_speed"] = recomp::get_mouse_sensitivity();
+    config_json["stick_sensitivity"] = recomp::get_stick_sensitivity();
     config_json["joystick_deadzone"] = recomp::get_joystick_deadzone();
     config_json["analog_camera_invert_mode"] = zelda64::get_analog_camera_invert_mode();
     config_json["mouse_camera_mode"] = zelda64::get_camera_view();
@@ -271,6 +272,7 @@ void set_general_settings_from_json(const nlohmann::json& config_json) {
     recomp::set_rumble_strength(from_or_default(config_json, "rumble_strength", 50));
     recomp::set_gyro_sensitivity(from_or_default(config_json, "gyro_sensitivity", 50));
     recomp::set_mouse_sensitivity(load_mouse_sensitivity(config_json));
+    recomp::set_stick_sensitivity(from_or_default(config_json, "stick_sensitivity", 50));
     recomp::set_joystick_deadzone(from_or_default(config_json, "joystick_deadzone", 0));
     zelda64::set_analog_camera_invert_mode(from_or_default(config_json, "analog_camera_invert_mode", zelda64::AimInvertMode::On));
     zelda64::GameplayPreset preset = from_or_default(config_json, "gameplay_preset", zelda64::GameplayPreset::Modern);

@@ -140,6 +140,7 @@ void recomp::config_menu_set_cont_or_kb(bool cont_interacted) {
 
         if (nav_help_model_handle) {
             nav_help_model_handle.DirtyVariable("nav_help__navigate");
+            nav_help_model_handle.DirtyVariable("nav_help__tabs");
             nav_help_model_handle.DirtyVariable("nav_help__accept");
             nav_help_model_handle.DirtyVariable("nav_help__exit");
             nav_help_model_handle.DirtyVariable("nav_help__see_game");
@@ -246,6 +247,7 @@ struct ControlOptionsContext {
     int rumble_strength; // 0 to 100
     int gyro_sensitivity; // 0 to 100
     int mouse_sensitivity; // 0 to 100
+    int stick_sensitivity; // 0 to 100
     int joystick_deadzone; // 0 to 100
     zelda64::TargetingMode targeting_mode;
     recomp::BackgroundInputMode background_input_mode;
@@ -280,6 +282,10 @@ int recomp::get_mouse_sensitivity() {
     return control_options_context.mouse_sensitivity;
 }
 
+int recomp::get_stick_sensitivity() {
+    return control_options_context.stick_sensitivity;
+}
+
 int recomp::get_joystick_deadzone() {
     return control_options_context.joystick_deadzone;
 }
@@ -295,6 +301,13 @@ void recomp::set_mouse_sensitivity(int sensitivity) {
     control_options_context.mouse_sensitivity = sensitivity;
     if (general_model_handle) {
         general_model_handle.DirtyVariable("mouse_sensitivity");
+    }
+}
+
+void recomp::set_stick_sensitivity(int sensitivity) {
+    control_options_context.stick_sensitivity = sensitivity;
+    if (general_model_handle) {
+        general_model_handle.DirtyVariable("stick_sensitivity");
     }
 }
 
@@ -746,6 +759,18 @@ Rml::Element* recompui::get_child_by_tag(Rml::Element* parent, const std::string
     return nullptr;
 }
 
+// Opens the next or previous tab, wrapping around, with its name focused.
+static void step_config_tab(int step) {
+    Rml::ElementTabSet* tabset = recompui::get_config_tabset();
+    Rml::Element* tabs = recompui::get_child_by_tag(tabset, "tabs");
+    int count = zelda64::get_debug_mode_enabled() ? tabset->GetNumTabs() : recompui::config_tab_to_index(recompui::ConfigTab::Debug);
+    int tab = (tabset->GetActiveTab() + step + count) % count;
+    tabset->SetActiveTab(tab);
+    if (tabs != nullptr) {
+        tabs->GetChild(tab)->Focus(true);
+    }
+}
+
 class ConfigTabsetListener : public Rml::EventListener {
     void ProcessEvent(Rml::Event& event) override {
         if (event.GetId() == Rml::EventId::Tabchange) {
@@ -811,6 +836,12 @@ public:
                             break;
                         case Rml::Input::KeyIdentifier::KI_V:
                             set_see_game(!see_game);
+                            break;
+                        case Rml::Input::KeyIdentifier::KI_PRIOR:
+                            step_config_tab(-1);
+                            break;
+                        case Rml::Input::KeyIdentifier::KI_NEXT:
+                            step_config_tab(1);
                             break;
                     }
                 }
@@ -1222,6 +1253,14 @@ public:
             }
         });
 
+        constructor.BindFunc("nav_help__tabs", [](Rml::Variant& out) {
+            if (cont_active) {
+                out = controller_button_to_string(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) + controller_button_to_string(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+            } else {
+                out = PF_KEYBOARD_PAGE_UP PF_KEYBOARD_PAGE_DOWN;
+            }
+        });
+
         constructor.BindFunc("nav_help__accept", [](Rml::Variant& out) {
             if (cont_active) {
                 out = \
@@ -1261,6 +1300,7 @@ public:
         constructor.Bind("rumble_strength", &control_options_context.rumble_strength);
         constructor.Bind("gyro_sensitivity", &control_options_context.gyro_sensitivity);
         constructor.Bind("mouse_sensitivity", &control_options_context.mouse_sensitivity);
+        constructor.Bind("stick_sensitivity", &control_options_context.stick_sensitivity);
         constructor.Bind("mouse_camera_fov", &control_options_context.mouse_camera_fov);
         constructor.Bind("joystick_deadzone", &control_options_context.joystick_deadzone);
         bind_option(constructor, "targeting_mode", &control_options_context.targeting_mode);
