@@ -1,13 +1,13 @@
 # Building Guide
 
-You provide the game: the US Mega Man 64 ROM (`.z64`, big endian), sha1 `f24fe0aff01aec018e2dd558ec4f076cf328129f`.
-The same file is used to generate the code and, later, selected in the game's launcher.
+The US Mega Man 64 ROM is required and is not included (`.z64`, big endian, SHA-1
+`f24fe0aff01aec018e2dd558ec4f076cf328129f`). It is used to generate the code and is later selected in the launcher.
 
 ## 1. Clone with submodules
 
 ```bash
 git clone --recurse-submodules <this repository>
-# if you forgot --recurse-submodules:
+# If the repository was cloned without --recurse-submodules:
 git submodule update --init --recursive
 ```
 
@@ -45,17 +45,17 @@ Run this again whenever `us.rev1.toml` changes.
 
 ## 5. Build
 
-### Windows, one command
+### Windows (build script)
 
 ```bash
 powershell -ExecutionPolicy Bypass -File tools/build-windows.ps1 -Stage recomp,game
 ```
 
-It loads the Visual Studio environment, runs step 4 (`recomp`) and builds into `cmake-build/` (`game`). Add `tools`
+The script loads the Visual Studio environment, runs step 4 (`recomp`) and builds into `cmake-build/` (`game`). Add `tools`
 and `-N64Recomp <path to its checkout>` to build N64Recomp too. After changes in `patches/` or `src/` only,
 `-Stage game` is enough.
 
-### CMake directly
+### CMake
 
 ```bash
 cmake -S . -B build-cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
@@ -79,18 +79,18 @@ powershell -ExecutionPolicy Bypass -File mods/build.ps1 -Mod quick-continue -Mod
 `RecompModTool` is built with N64Recomp. Copy the resulting `.nrm` from `mods/quick-continue/build/` into the game's
 `mods/` folder and enable it in the mods menu.
 
-## How the project is organized
+## Project structure
 
 | Path | Contents |
 |---|---|
-| `patches/` | C compiled to MIPS that replaces game functions (`RECOMP_PATCH`): camera, aim and input in `mouse_camera.c`, sprint in `sprint.c`, frame building in `gfx_patches.c`, terrain in `terrain_seams.c` |
+| `patches/` | C compiled to MIPS that replaces game functions (`RECOMP_PATCH`): camera, aim and input in `mouse_camera.c`, sprint in `sprint.c`, frame building in `gfx_patches.c`, terrain in `terrain_seams.c`, 3D trees in `terrain_trees.c` and `terrain_palms.c` |
 | `us.rev1.toml` | Recompiler config: hooks that run C++ at given game addresses, instruction replacements |
 | `src/` | C++ runtime: input and bindings, config, menus, and the `recomp_*` functions the patches call |
 | `assets/` | Menu documents (RmlUi) |
 | `mods/` | Optional `.nrm` mods |
 | `tools/` | Windows build script and the live debugging toolkit (`tools/re/`) |
 
-Ways a change reaches the game, from least to most invasive: a **mod hook** (`RECOMP_HOOK`, coexists with other mods),
+Changes can be applied in three ways, from least to most invasive: a **mod hook** (`RECOMP_HOOK`, coexists with other mods),
 a **toml hook** (C++ before an instruction), a **patch** (whole function). C++ functions are exposed to patches in four
 places: an address in `patches/syms.ld`, the `extern "C"` function, `REGISTER_FUNC` in `src/main/main.cpp` and
 `DECLARE_FUNC` in the patch header.
@@ -100,15 +100,17 @@ with RT64 interpolating to the display rate.
 
 ## Development workflow
 
-- **Tune live.** Tunables are globals (`gFocusRange`, `gAimFriction`, `gDbgForceMode`...) that
-  `tools/re/poke.py NAME VALUE` writes into the running game. Build once, then A/B with the game open.
-- **Measure.** `tools/re/` reads RAM through `patches/patches.map`: `peek.py`, simulated input (`btnscan.py`,
-  `gDbgPadOn`), screenshots (`fastshot.py`), per-frame traces, and `rec.py`, which saves the last ~15 s of video and
-  state when you press F9. Run them from `tools/re/` with Python 3 and Pillow.
-- **Reinstall before writing.** After a rebuild the map already describes the new build.
-- **Comments say why**, including how each value was measured.
+- **Live tuning.** Tunable values are globals (`gFocusRange`, `gAimFriction`, `gDbgForceMode`...) that
+  `tools/re/poke.py NAME VALUE` writes to the running game, so values can be compared without rebuilding.
+- **Measurement.** `tools/re/` reads RAM through `patches/patches.map`: `peek.py`, simulated input (`btnscan.py`,
+  `gDbgPadOn`), screenshots (`fastshot.py`), per-frame traces, and `rec.py`, which saves the last 15 seconds of video and
+  state when F9 is pressed. Run them from `tools/re/` with Python 3 and Pillow.
+- **Matching builds.** `patches.map` always describes the latest build. Install that build before writing to the game.
+- **Comments** explain the reason for a change and how each value was measured.
 
-## Contributing code
+## Contributing
 
-Smallest change that solves the problem, one effect at a time behind a live switch; prefer hooks over patches; never
-rename the decompilation's symbols; no game data in the repository.
+- Keep changes small and limited to one behavior, controlled by a live switch where possible.
+- Prefer hooks over patches.
+- Do not rename symbols from the decompilation.
+- Do not add game data to the repository.
