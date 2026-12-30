@@ -7,60 +7,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.1-beta] - 2026-12-30
+
 ### Added
-- **Gameplay** option in the General menu (Modern / Original / Custom), replacing **Definitive Features**. **Original**
-  restores the movement, camera, buttons and combat of the original game and keeps the graphics effects. **Custom** has a
-  separate option for each addition: **Movement**, **Sprint**, **Dodge**, **Aim & Lock-On**, **Item Magnet** and **Button
-  Layout**.
-- **Movement** option in the General menu (Modern / Original). With **Original**, left and right turn Mega Man in place and
-  the original camera follows him.
-- **Button Layout** option in the General menu (Modern / Classic). **Classic** is the fixed layout of the original game with
-  its own button icons.
+- **Gameplay** option (Modern / Original / Custom), replacing **Definitive Features**. **Custom** sets **Movement**,
+  **Sprint**, **Dodge**, **Aim & Lock-On**, **Item Magnet** and **Button Layout** separately.
+- **Original** movement and **Classic** button layout, as in the original game.
 - Sprint, Aim, Lock-On, Swap View and HD Textures (F8) can be remapped in the Controls menu.
 - Nintendo 64 controllers: with the **Classic** layout, each button acts as itself.
-- **Stick Sensitivity** option in the General menu for the camera on the right stick.
+- **Stick Sensitivity** option.
 - L1 / R1 (LB / RB) switch tabs in the settings menu.
-- Lock-on can be moved to an enemy above or below the current one.
+- Lock-on can move to an enemy above or below the current one.
 
 ### Changed
-- Landing with a direction held keeps the current speed instead of stopping, and sprint continues through jumps. Jumps made
-  while sprinting reach about 20% farther.
-- Button hints in the menus and dialogue follow the buttons set in the Controls menu, including the icons inside the text of
-  the original game.
-- The button that continues a conversation is shown next to the arrow, inside the text box.
-- The talk icon is shown above the head of the characters.
+- Landing keeps the current speed, sprint continues through jumps, and sprinting jumps reach about 20% farther.
+- Button hints follow the remapped buttons, including the icons inside the text of the original game.
+- The continue button is shown inside the text box, and the talk icon above the head of the characters.
 - Aiming in towns turns the camera more slowly and no longer raises the buster.
+- Lock-on and the crosshair recognize the small flying enemies and the spiked balls in the ruins.
 - Dungeon rooms are drawn whole instead of appearing piece by piece.
-- **3D Trees**: detail levels change farther away and keep the same shape.
-- **Water** also applies to the City Hall fountain, the Downtown sewers and the sea seen from Uptown.
-- **Modern Camera** is now **Camera View** (Third Person / First Person); its **Off** setting is now **Original** movement.
-- **Fog** set to **Subtle** also applies to third person with **Modern** movement.
-- **Depth of Field** has a lower cost at high resolutions, with the same image.
-- HD texture pack 0.4.18: more than 30,000 textures, including face animations, dungeon walls and colored text that were
-  still in the original resolution. Flat areas, such as the asphalt in Downtown, keep the exact original color, without
-  grain or visible seams between tiles.
-- Lock-on, the crosshair and aim assist recognize the small flying enemies and the spiked balls in the ruins.
-- Settings from earlier versions are converted: **Definitive Features** Off becomes **Original** gameplay, and **Modern
-  Camera** Off becomes **Custom** gameplay with **Original** movement.
+- **3D Trees** change detail farther away.
+- **Water** also applies to the City Hall fountain, the Downtown sewers and the sea seen from Uptown. Shadows on it are
+  softer and bend with the waves.
+- **Fog** set to **Subtle** also applies to third person.
+- **Depth of Field** has a lower cost at high resolutions.
+- **Modern Camera** is now **Camera View**. Settings from earlier versions are converted.
+- HD texture pack 0.4.18: more than 30,000 textures, including face animations, dungeon walls and colored text.
 
 ### Fixed
-- Distant scenery turning white in third person after leaving Roll's support car.
-- In widescreen, Data's head cut open, a black strip on the left and a displaced weapon screen inside the support car.
-- Pause menu button hints shown during conversations in the support car.
+- Freeze near forest walls with **3D Trees** and the original camera.
+- Stutter and thin light seams around City Hall and Downtown with MSAA.
+- Support car: white scenery after leaving it, wrong button hints, marks on faces, and widescreen errors.
+- Flickering on conveyor belts, on parts of the ground in Downtown and City Hall, and on the lake.
 - Crosshair staying on screen during cutscenes.
-- Marks on the faces of Roll and Data inside the support car with **Global Illumination** enabled. Both now cast shadows.
-- 3D trees appearing inside the library.
-- Light outline between the shadow of a tree and its trunk with MSAA enabled.
-- Rows of the lake losing the **Water** effect for a frame.
-- Flickering on the conveyor belts of the Cardon Forest ruins and on parts of the ground in Downtown and City Hall.
-- Mega Man walking forward during the kick minigame with **Modern** movement.
-- "Skip" hint of a cutscene drawn over the settings menu.
-- Actions remapped to F, C, L3 or R3 also triggering lock-on, the view toggle or sprint.
-- Freeze with a black screen near forest walls when **3D Trees** is enabled and the original camera is in use.
-- Stutter around City Hall and Downtown at high refresh rates with MSAA enabled. Thin light seams on the ground of these
-  areas are also gone.
-- Stage select: the game closing when **Roll's Spotter Car** was skipped, and when **Teisel Reads the News** was skipped or
-  ended.
+- 3D trees inside the library, and a light outline between a tree and its shadow with MSAA.
+- Mega Man walking forward during the kick minigame.
+- "Skip" hint drawn over the settings menu.
+- Actions remapped to F, C, L3 or R3 also triggering their default action.
+- Stage select: the game closing in **Roll's Spotter Car** and **Teisel Reads the News**.
 
 ## [0.4.0-beta] - 2026-12-28
 
@@ -190,7 +174,8 @@ Initial beta release.
 - Mods menu with support for `.nrm` mods and `.rtz` texture packs.
 - **Definitive Features** option to restore the behavior of the original port.
 
-[Unreleased]: https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/compare/v0.4.0-beta...HEAD
+[Unreleased]: https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/compare/v0.4.1-beta...HEAD
+[0.4.1-beta]: https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/compare/v0.4.0-beta...v0.4.1-beta
 [0.4.0-beta]: https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/compare/v0.3.0-beta...v0.4.0-beta
 [0.3.0-beta]: https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/compare/v0.2.0-beta...v0.3.0-beta
 [0.2.0-beta]: https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/compare/v0.1.0-beta...v0.2.0-beta

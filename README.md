@@ -34,12 +34,12 @@
 <a name="latest-release"></a>
 <img src="docs/images/readme/divider-release.png" width="100%" alt="">
 
-### Latest release: v0.4.0-beta
+### Latest release: v0.4.1-beta
 
-- **3D Trees:** optional 3D models that replace the flat trees.
-- **Graphics effects:** sharper shadows, new cloud shapes, surface relief, and lighter blur and bloom.
-- **Camera:** less jitter, and more precise mouse sensitivity at low values.
-- **HD texture pack:** updated to 0.4.16.
+- **Gameplay option:** the original movement, camera and buttons, or each addition enabled separately.
+- **Controls:** more actions can be remapped, and Nintendo 64 controllers are supported in the Classic layout.
+- **Graphics:** water in more areas, and fixes for flickering, stutter and a freeze near forest walls.
+- **HD texture pack:** updated to 0.4.18.
 
 <p align="center"><a href="https://github.com/FilipeZuca/MegaMan64Recompiled-Definitive/releases"><img src="docs/images/readme/download.png" width="310" alt="Download"></a></p>
 
@@ -78,7 +78,8 @@ The problems found so far are listed in <a href="#known-issues">Known issues</a>
 
 <div>
 <img src="docs/images/readme/feature-gameplay.webp" align="left" width="420" alt="Mega Man strafes around an enemy with lock-on and runs through the Apple Market">
-<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-64x340.png" align="right" alt=""></picture>
+<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-4x340.png" align="left" alt=""></picture>
+<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-40x340.png" align="right" alt=""></picture>
 <picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-1x118.png" alt=""></picture><br>
 <b>Modern or original gameplay</b><br>
 Free camera, over-the-shoulder aim, lock-on, dodge and sprint, or the movement, camera and buttons of the original game. Each addition can also be enabled&nbsp;separately.
@@ -89,7 +90,8 @@ Free camera, over-the-shoulder aim, lock-on, dodge and sprint, or the movement, 
 
 <div>
 <img src="docs/images/readme/feature-first-person.webp" align="right" width="420" alt="Shooting a Reaverbot in first person">
-<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-64x340.png" align="left" alt=""></picture>
+<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-4x340.png" align="right" alt=""></picture>
+<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-40x340.png" align="left" alt=""></picture>
 <picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-1x118.png" alt=""></picture><br>
 <b>First-person view</b><br>
 Available at any time, with the same aiming, lock-on and strafing as in third person. Field of view, strafing and fog have their own options in the General&nbsp;menu.
@@ -100,10 +102,11 @@ Available at any time, with the same aiming, lock-on and strafing as in third pe
 
 <div>
 <img src="docs/images/readme/feature-hd-textures.webp" align="left" width="420" alt="A line crosses six places of the game, from the original graphics to the HD texture pack with every graphics effect">
-<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-64x340.png" align="right" alt=""></picture>
+<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-4x340.png" align="left" alt=""></picture>
+<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-40x340.png" align="right" alt=""></picture>
 <picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-1x106.png" alt=""></picture><br>
 <b>HD texture pack</b><br>
-More than 26,000 textures upscaled to 4x or 8x, in an optional download that <b>F8</b> turns on and off. The picture compares the original graphics in 240p with the pack and every&nbsp;effect.
+More than 30,000 textures upscaled to 4x or 8x, in an optional download that <b>F8</b> turns on and off. The picture compares the original graphics in 240p with the pack and every&nbsp;effect.
 <br clear="all">
 </div>
 
@@ -111,7 +114,8 @@ More than 26,000 textures upscaled to 4x or 8x, in an optional download that <b>
 
 <div>
 <img src="docs/images/readme/feature-graphics-effects.webp" align="right" width="420" alt="Mega Man walks on the lake with reflections and shadows">
-<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-64x340.png" align="left" alt=""></picture>
+<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-4x340.png" align="right" alt=""></picture>
+<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-40x340.png" align="left" alt=""></picture>
 <picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-1x106.png" alt=""></picture><br>
 <b>Graphics effects</b><br>
 Optional effects, each with its own setting in the Graphics menu: Ambient Occlusion, Shadows, Cloud Shadows, Water, Global Illumination, Bloom, Depth of Field and 3D&nbsp;Trees.
@@ -122,7 +126,8 @@ Optional effects, each with its own setting in the Graphics menu: Ambient Occlus
 
 <div>
 <img src="docs/images/readme/feature-controllers.webp" align="left" width="420" alt="Hands of the cast raise a DualSense, an Xbox controller, a Nintendo 64 controller, and a keyboard with its mouse">
-<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-64x340.png" align="right" alt=""></picture>
+<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-4x340.png" align="left" alt=""></picture>
+<picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-40x340.png" align="right" alt=""></picture>
 <picture><source media="(max-width: 767px)" srcset="docs/images/readme/space-1x1.png"><img src="docs/images/readme/space-1x141.png" alt=""></picture><br>
 <b>Controllers, keyboard and mouse</b><br>
 DualSense, DualShock, Xbox, Nintendo 64, or keyboard and mouse. The icons on screen match the device in use, and buttons can be remapped. The <b>Classic</b> layout is the original&nbsp;one.
