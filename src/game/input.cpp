@@ -1,5 +1,6 @@
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <mutex>
 #include <utility>
 
@@ -347,14 +348,6 @@ bool sdl_event_filter(void* userdata, SDL_Event* event) {
                     set_scanned_input({(uint32_t)InputType::Keyboard, keyevent->keysym.scancode});
                 }
             } else {
-                // F8 turns the HD texture pack on/off live, to compare (same as the switch in the mods menu).
-                if (keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_F8) {
-                    const std::string pack = "mm64_hd_textures";
-                    bool on = !recomp::mods::is_mod_enabled(pack);
-                    recomp::mods::enable_mod(pack, on);
-                    printf("[F8] texturas HD %s\n", on ? "ligadas" : "desligadas");
-                    fflush(stdout);
-                }
                 // F5 starts the current stage of the Debug tab again.
                 if (keyevent->keysym.scancode == SDL_Scancode::SDL_SCANCODE_F5 && zelda64::get_debug_mode_enabled() &&
                     !recompui::is_context_capturing_input()) {
@@ -580,7 +573,7 @@ static bool input_down(recomp::GameInput input, recomp::InputDevice device) {
     return false;
 }
 
-// Sprint, Lock-On and Swap View have no N64 button: acted on here, on the press.
+// Sprint, Lock-On, Swap View and HD Textures have no N64 button: acted on here, on the press.
 static void update_action_inputs() {
     using recomp::GameInput;
     using recomp::InputDevice;
@@ -596,6 +589,16 @@ static void update_action_inputs() {
     const bool key_lock_on = pressed(GameInput::LOCK_ON, InputDevice::Keyboard);
     const bool pad_swap = pressed(GameInput::SWAP_VIEW, InputDevice::Controller);
     const bool key_swap = pressed(GameInput::SWAP_VIEW, InputDevice::Keyboard);
+    const bool pad_textures = pressed(GameInput::HD_TEXTURES, InputDevice::Controller);
+    const bool key_textures = pressed(GameInput::HD_TEXTURES, InputDevice::Keyboard);
+    // Turns the HD texture pack on/off live, to compare (same as the switch in the mods menu). In both layouts.
+    if ((pad_textures || key_textures) && !recomp::game_input_disabled()) {
+        const std::string pack = "mm64_hd_textures";
+        const bool on = !recomp::mods::is_mod_enabled(pack);
+        recomp::mods::enable_mod(pack, on);
+        printf("[HD Textures] %s\n", on ? "on" : "off");
+        fflush(stdout);
+    }
     if (zelda64::get_button_layout() != zelda64::ButtonLayout::Modern || recomp::game_input_disabled() ||
         !ultramodern::is_game_started()) {
         return;
@@ -756,6 +759,9 @@ const recomp::DefaultN64Mappings recomp::default_n64_keyboard_mappings = {
     },
     .swap_view = {
         {.input_type = (uint32_t)InputType::Keyboard, .input_id = SDL_SCANCODE_C}
+    },
+    .hd_textures = {
+        {.input_type = (uint32_t)InputType::Keyboard, .input_id = SDL_SCANCODE_F8}
     }
 };
 
@@ -853,6 +859,8 @@ const recomp::DefaultN64Mappings recomp::default_n64_controller_mappings = {
     },
     // Sprint and Lock-On together (L3 + R3) do it, see update_action_inputs.
     .swap_view = {
+    },
+    .hd_textures = {
     }
 };
 
@@ -959,13 +967,64 @@ void recomp::update_rumble() {
     }
 }
 
-bool controller_button_state(int32_t input_id) {
+// By the name in recompcontrollerdb.txt, or the one SDL gives the Switch's N64 controller. Adapters that also take other
+// consoles' controllers ("GC and N64", "PS/SS/N64") are mapped as one of those, so they are left out.
+static bool is_n64_controller(SDL_GameController* controller) {
+    const char* name = SDL_GameControllerName(controller);
+    return name != nullptr && strstr(name, "N64") != nullptr && strstr(name, "/N64") == nullptr && strstr(name, "GC") == nullptr;
+}
+
+uint16_t recomp::get_n64_controller_buttons() {
+    uint16_t held = 0;
+    std::lock_guard lock{ InputState.cur_controllers_mutex };
+    for (SDL_GameController* pad : InputState.cur_controllers) {
+        if (!is_n64_controller(pad)) {
+            continue;
+        }
+        auto button = [&](SDL_GameControllerButton id, uint16_t bit) {
+            held |= SDL_GameControllerGetButton(pad, id) ? bit : 0;
+        };
+        auto axis = [&](SDL_GameControllerAxis id, float sign, uint16_t bit) {
+            held |= SDL_GameControllerGetAxis(pad, id) * (sign / 32768.0f) >= axis_threshold ? bit : 0;
+        };
+        button(SDL_CONTROLLER_BUTTON_A, 0x8000);
+        button(SDL_CONTROLLER_BUTTON_B, 0x4000);
+        axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 1.0f, 0x2000); // Z
+        button(SDL_CONTROLLER_BUTTON_START, 0x1000);
+        button(SDL_CONTROLLER_BUTTON_DPAD_UP, 0x0800);
+        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, 0x0400);
+        button(SDL_CONTROLLER_BUTTON_DPAD_LEFT, 0x0200);
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 0x0100);
+        button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER, 0x0020);
+        button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 0x0010);
+        // The database has the C buttons as a right stick, and R as the right trigger on some adapters. SDL's own
+        // mapping of the Switch's controller has no right stick: there they are the buttons that controller sends.
+        if (SDL_GameControllerHasAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX)) {
+            axis(SDL_CONTROLLER_AXIS_RIGHTY, -1.0f, 0x0008);
+            axis(SDL_CONTROLLER_AXIS_RIGHTY, 1.0f, 0x0004);
+            axis(SDL_CONTROLLER_AXIS_RIGHTX, -1.0f, 0x0002);
+            axis(SDL_CONTROLLER_AXIS_RIGHTX, 1.0f, 0x0001);
+            axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1.0f, 0x0010);
+        } else {
+            button(SDL_CONTROLLER_BUTTON_Y, 0x0008);
+            axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1.0f, 0x0004);
+            button(SDL_CONTROLLER_BUTTON_X, 0x0002);
+            button(SDL_CONTROLLER_BUTTON_BACK, 0x0001);
+        }
+    }
+    return held;
+}
+
+bool controller_button_state(int32_t input_id, bool skip_n64 = false) {
     if (input_id >= 0 && input_id < SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_MAX) {
         SDL_GameControllerButton button = (SDL_GameControllerButton)input_id;
         bool ret = false;
         {
             std::lock_guard lock{ InputState.cur_controllers_mutex };
             for (const auto& controller : InputState.cur_controllers) {
+                if (skip_n64 && is_n64_controller(controller)) {
+                    continue;
+                }
                 ret |= SDL_GameControllerGetButton(controller, button);
             }
         }
@@ -997,8 +1056,13 @@ bool recomp::keyboard_bindings_use_mouse() {
 // shortcut: reads the camera stick directly instead of through a rebindable input, add GameInputs if users ask to remap it.
 static float controller_axis(SDL_GameControllerAxis axis) {
     float ret = 0.0f;
+    // In the Classic layout the C buttons of an N64 controller are the game's own, not a camera stick.
+    const bool skip_n64 = zelda64::get_button_layout() == zelda64::ButtonLayout::Classic;
     std::lock_guard lock{ InputState.cur_controllers_mutex };
     for (const auto& controller : InputState.cur_controllers) {
+        if (skip_n64 && is_n64_controller(controller)) {
+            continue;
+        }
         float cur_val = SDL_GameControllerGetAxis(controller, axis) * (1 / 32768.0f);
         if (fabsf(cur_val) > fabsf(ret)) {
             ret = cur_val;
@@ -1085,7 +1149,7 @@ bool recomp::get_mouse_button_held(int button) {
 
 static std::atomic_bool right_analog_suppressed = false;
 
-float controller_axis_state(int32_t input_id, bool allow_suppression) {
+float controller_axis_state(int32_t input_id, bool allow_suppression, bool skip_n64 = false) {
     if (abs(input_id) - 1 < SDL_GameControllerAxis::SDL_CONTROLLER_AXIS_MAX) {
         SDL_GameControllerAxis axis = (SDL_GameControllerAxis)(abs(input_id) - 1);
         bool negative_range = input_id < 0;
@@ -1094,6 +1158,9 @@ float controller_axis_state(int32_t input_id, bool allow_suppression) {
         {
             std::lock_guard lock{ InputState.cur_controllers_mutex };
             for (const auto& controller : InputState.cur_controllers) {
+                if (skip_n64 && is_n64_controller(controller)) {
+                    continue;
+                }
                 float cur_val = SDL_GameControllerGetAxis(controller, axis) * (1/32768.0f);
                 if (negative_range) {
                     cur_val = -cur_val;
@@ -1170,6 +1237,13 @@ bool recomp::get_input_digital(const std::span<const recomp::InputField> fields)
         ret |= get_input_digital(field);
     }
     return ret;
+}
+
+bool recomp::get_classic_pad_input(const recomp::InputField& field) {
+    if ((InputType)field.input_type == InputType::ControllerAnalog) {
+        return controller_axis_state(field.input_id, true, true) >= axis_threshold;
+    }
+    return controller_button_state(field.input_id, true);
 }
 
 void recomp::get_gyro_deltas(float* x, float* y) {

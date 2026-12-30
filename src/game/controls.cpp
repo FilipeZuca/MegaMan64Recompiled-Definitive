@@ -115,10 +115,10 @@ bool recomp::get_n64_input(int controller_num, uint16_t* buttons_out, float* x_o
                 return recomp::get_input_digital(recomp::InputField{ 1u, (int32_t)sc });
             };
             auto pad_btn = [](SDL_GameControllerButton b) {
-                return recomp::get_input_digital(recomp::InputField{ 3u, (int32_t)b });
+                return recomp::get_classic_pad_input(recomp::InputField{ 3u, (int32_t)b });
             };
             auto pad_axis = [](int32_t ax) {
-                return recomp::get_input_digital(recomp::InputField{ 4u, ax });
+                return recomp::get_classic_pad_input(recomp::InputField{ 4u, ax });
             };
 
             const uint16_t bit_a      = n64_button_values[(size_t)GameInput::A - (size_t)GameInput::N64_BUTTON_START];
@@ -158,6 +158,8 @@ bool recomp::get_n64_input(int controller_num, uint16_t* buttons_out, float* x_o
             if (pad_btn(SDL_CONTROLLER_BUTTON_DPAD_DOWN) || kb_key(SDL_SCANCODE_DOWN)) cur_buttons |= bit_dd;
             if (pad_btn(SDL_CONTROLLER_BUTTON_DPAD_LEFT) || kb_key(SDL_SCANCODE_LEFT)) cur_buttons |= bit_dl;
             if (pad_btn(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) || kb_key(SDL_SCANCODE_RIGHT)) cur_buttons |= bit_dr;
+            // An N64 controller has the original buttons, so each one is itself.
+            cur_buttons |= recomp::get_n64_controller_buttons();
         }
 
         float joystick_deadzone = recomp::get_joystick_deadzone() / 100.0f;

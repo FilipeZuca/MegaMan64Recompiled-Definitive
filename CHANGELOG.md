@@ -16,7 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the original camera follows him.
 - **Button Layout** option in the General menu (Modern / Classic). **Classic** is the fixed layout of the original game with
   its own button icons.
-- Sprint, Aim, Lock-On and Swap View can be remapped in the Controls menu.
+- Sprint, Aim, Lock-On, Swap View and HD Textures (F8) can be remapped in the Controls menu.
+- Nintendo 64 controllers: with the **Classic** layout, each button acts as itself.
 - **Stick Sensitivity** option in the General menu for the camera on the right stick.
 - L1 / R1 (LB / RB) switch tabs in the settings menu.
 - Lock-on can be moved to an enemy above or below the current one.
@@ -35,7 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Modern Camera** is now **Camera View** (Third Person / First Person); its **Off** setting is now **Original** movement.
 - **Fog** set to **Subtle** also applies to third person with **Modern** movement.
 - **Depth of Field** has a lower cost at high resolutions, with the same image.
-- HD texture pack 0.4.17: more than 30,000 textures, including face animations, dungeon walls and colored text that were
+- HD texture pack 0.4.18: more than 30,000 textures, including face animations, dungeon walls and colored text that were
   still in the original resolution. Flat areas, such as the asphalt in Downtown, keep the exact original color, without
   grain or visible seams between tiles.
 - Lock-on, the crosshair and aim assist recognize the small flying enemies and the spiked balls in the ruins.
@@ -50,6 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Marks on the faces of Roll and Data inside the support car with **Global Illumination** enabled. Both now cast shadows.
 - 3D trees appearing inside the library.
 - Light outline between the shadow of a tree and its trunk with MSAA enabled.
+- Rows of the lake losing the **Water** effect for a frame.
 - Flickering on the conveyor belts of the Cardon Forest ruins and on parts of the ground in Downtown and City Hall.
 - Mega Man walking forward during the kick minigame with **Modern** movement.
 - "Skip" hint of a cutscene drawn over the settings menu.

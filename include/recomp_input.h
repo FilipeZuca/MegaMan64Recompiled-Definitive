@@ -47,7 +47,8 @@ namespace recomp {
         DEFINE_INPUT(SPRINT, 0, "Sprint") \
         DEFINE_INPUT(AIM, 0, "Aim") \
         DEFINE_INPUT(LOCK_ON, 0, "Lock-On") \
-        DEFINE_INPUT(SWAP_VIEW, 0, "Swap View")
+        DEFINE_INPUT(SWAP_VIEW, 0, "Swap View") \
+        DEFINE_INPUT(HD_TEXTURES, 0, "HD Textures")
 
     #define DEFINE_ALL_INPUTS() \
         DEFINE_N64_BUTTON_INPUTS() \
@@ -79,6 +80,10 @@ namespace recomp {
     float get_input_analog(const std::span<const recomp::InputField> fields);
     bool get_input_digital(const InputField& field);
     bool get_input_digital(const std::span<const recomp::InputField> fields);
+    // For the Classic layout: a controller input with N64 controllers left out, and the buttons held on those, each one
+    // as itself (the bits of DEFINE_N64_BUTTON_INPUTS).
+    bool get_classic_pad_input(const InputField& field);
+    uint16_t get_n64_controller_buttons();
     void get_gyro_deltas(float* x, float* y);
     void get_mouse_deltas(float* x, float* y);
     // Returns the mouse movement since the previous call, scaled by the mouse sensitivity, and resets it.
@@ -156,6 +161,7 @@ namespace recomp {
         std::vector<InputField> aim;
         std::vector<InputField> lock_on;
         std::vector<InputField> swap_view;
+        std::vector<InputField> hd_textures;
     };
 
     inline const std::vector<InputField>& get_default_mapping_for_input(const DefaultN64Mappings& defaults, const GameInput input) {
@@ -187,6 +193,7 @@ namespace recomp {
             case GameInput::AIM: return defaults.aim;
             case GameInput::LOCK_ON: return defaults.lock_on;
             case GameInput::SWAP_VIEW: return defaults.swap_view;
+            case GameInput::HD_TEXTURES: return defaults.hd_textures;
             default: return empty_input_field;
         }
     }

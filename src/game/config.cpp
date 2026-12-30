@@ -364,6 +364,7 @@ void assign_all_mappings(recomp::InputDevice device, const recomp::DefaultN64Map
     assign_mapping_complete(device, recomp::GameInput::AIM, values.aim);
     assign_mapping_complete(device, recomp::GameInput::LOCK_ON, values.lock_on);
     assign_mapping_complete(device, recomp::GameInput::SWAP_VIEW, values.swap_view);
+    assign_mapping_complete(device, recomp::GameInput::HD_TEXTURES, values.hd_textures);
 };
 
 void zelda64::reset_input_bindings() {
